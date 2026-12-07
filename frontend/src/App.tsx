@@ -198,6 +198,7 @@ function App() {
   const [view, setView] = useState<View>("overview");
   const [activeTab, setActiveTab] = useState<"all" | ItemType>("all");
   const [query, setQuery] = useState("");
+  const [planDay,setPlanDay] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -228,6 +229,14 @@ function App() {
   }, [tripModal, itemModal]);
 
   const activeTrip = trips.find((trip) => trip.id === activeTripId) ?? null;
+  const now = new Date();
+  const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+  const phase = !activeTrip?.startDate ? "planning" : activeTrip.endDate && today > activeTrip.endDate ? "completed" : today < activeTrip.startDate ? "planning" : activeTrip.endDate ? "traveling" : "planning";
+  const daysUntil = activeTrip?.startDate ? Math.round((Date.parse(activeTrip.startDate)-Date.parse(today))/86400000) : null;
+  const scheduled = sortItems(activeTrip?.items ?? []).filter(i=>detailDate(i));
+  const nextItem = scheduled.find(i=>detailDate(i)>today || (detailDate(i)===today && (!detailTime(i)||detailTime(i)>=now.toTimeString().slice(0,5))));
+  const planDays = Array.from(new Set(scheduled.map(detailDate)));
+  useEffect(()=>setPlanDay(""),[activeTripId]);
 
   const refreshTrips = useCallback(async (preferredId?: string) => {
     setLoading(true);
@@ -258,10 +267,10 @@ function App() {
         ? item.type === "research"
         : activeTab === "all" || item.type === activeTab;
       const searchable = `${item.title} ${item.type} ${JSON.stringify(item.details ?? {})}`.toLowerCase();
-      return matchesTab && searchable.includes(query.toLowerCase());
+      return matchesTab && (view !== "itinerary" || !planDay || (planDay === "unscheduled" ? !detailDate(item) : detailDate(item) === planDay)) && searchable.includes(query.toLowerCase());
     });
     return sortItems(filtered);
-  }, [activeTrip, activeTab, query, view]);
+  }, [activeTrip, activeTab, query, view, planDay]);
 
   function notify(message: string) {
     setToast(message);
@@ -518,7 +527,7 @@ function App() {
           {!trips.length && <div className="trip-list-empty">Your trips will show up here once you create one.</div>}
         </div>
         <div className="sidebar-spacer" />
-        <button className="nav-link" onClick={openNewTrip}>＋ New trip</button>
+        <button className="nav-link desktop-new-trip" onClick={openNewTrip}>＋ New trip</button>
         <div className="sidebar-footer"><div className="footer-avatar" aria-hidden="true">✦</div><div><strong>Your travel space</strong><span>Saved to your database</span></div></div>
       </aside>
 
@@ -550,7 +559,7 @@ function App() {
                 <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
               </div>
               <section className="hero-card">
-                <div className="hero-copy"><span className="hero-kicker">A LITTLE LESS PLANNING, A LOT MORE WANDERING</span><h2>Explore {activeTrip.destination}.</h2><p>Flights, stays, little discoveries — keep every detail together, and enjoy the fun of planning.</p></div>
+                <div className="hero-copy"><span className="hero-kicker">{phase === "traveling" ? "YOUR JOURNEY IS UNDERWAY" : phase === "completed" ? "YOUR JOURNEY, REMEMBERED" : "YOUR NEXT ADVENTURE"}</span><h2>Explore {activeTrip.destination}.</h2><p>{phase === "traveling" ? "Keep today’s plans and important contacts close." : phase === "completed" ? "Revisit your bookings, discoveries and trip costs." : "Everything you need for a thoughtfully planned journey."}</p><div className="premium-phase">{phase === "traveling" ? "On your trip" : phase === "completed" ? "Trip completed" : daysUntil !== null && daysUntil > 0 ? daysUntil + " days to go" : "Planning your trip"}</div></div>
                 <div className="hero-art" style={{ backgroundImage: "linear-gradient(135deg, #244b40, #72917b)" }}><span className="hero-art-badge">✦ &nbsp; {activeTrip.destination}</span></div>
               </section>
               <div className="summary-grid">
@@ -569,6 +578,7 @@ function App() {
                   </div>
                 ))}</div>
               </section>}
+              <section className="panel premium-next"><div className="panel-heading"><h3>{phase==="completed"?"Trip memories":"Up next"}</h3><span className="panel-caption">{phase==="traveling"?"TODAY & BEYOND":"YOUR JOURNEY"}</span></div>{phase!=="completed"&&nextItem?<button className="premium-next-item" onClick={()=>editItem(nextItem)}><span className={"item-type-icon "+nextItem.type}>{icons[nextItem.type]}</span><span><strong>{nextItem.title}</strong><small>{scheduleLabel(nextItem)} · {labels[nextItem.type]}</small></span><span aria-hidden="true">→</span></button>:<p>{phase==="completed"?"All your saved details are available in the itinerary.":"No upcoming scheduled details. Add a date to a booking or stop to see it here."}</p>}<button className="text-button" onClick={()=>{setView("itinerary");setActiveTab("all");setPlanDay("");setQuery("");}}>View itinerary →</button></section>
               <div className="section-heading"><h2>Make this trip yours</h2><button className="text-button" onClick={() => openNewItem()}>＋ Add a detail</button></div>
               <div className="overview-columns">
                 <section className="panel"><div className="panel-heading"><h3>Coming together</h3><span className="panel-caption">{activeTrip.items.length} saved details</span></div>
@@ -597,6 +607,7 @@ function App() {
                 <div><span className="eyebrow">{view === "research" ? "COLLECT YOUR CURIOSITY" : "THE WHOLE TRIP, IN ONE PLACE"}</span><h1>{view === "research" ? "Research & links" : "Your itinerary"}</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
                 <div className="trip-dates"><span className="date-icon">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
               </div>
+              {view==="itinerary"&&<div className="premium-days" aria-label="Filter by date"><button aria-pressed={!planDay} onClick={()=>setPlanDay("")}>All days</button>{planDays.map(day=><button key={day} aria-pressed={planDay===day} onClick={()=>setPlanDay(day)}>{formatDate(day)}</button>)}<button aria-pressed={planDay==="unscheduled"} onClick={()=>setPlanDay("unscheduled")}>Unscheduled</button></div>}
               <div className="tabbar" role="tablist" aria-label="Filter itinerary">
                 {tabs.map((tab) => <button key={tab.id} className={`tab-button ${activeTab === tab.id && (view !== "research" || tab.id === "research") ? "is-active" : ""}`} role="tab" aria-selected={activeTab === tab.id} onClick={() => { setActiveTab(tab.id); setView(tab.id === "research" ? "research" : "itinerary"); setQuery(""); }}>
                   {tab.label}<span className="tab-count">{tab.id === "all" ? activeTrip.items.length : count(tab.id)}</span>
@@ -604,6 +615,7 @@ function App() {
               </div>
               {view === "research" && <form className="research-toolbar" onSubmit={searchWeb}><label className="search-box"><span aria-hidden="true">⌕</span><input aria-label="Search the web" value={researchQuery} onChange={(event) => setResearchQuery(event.target.value)} placeholder={`Search the web about ${activeTrip.destination}…`} required /></label><button className="button button-primary">Search web ↗</button></form>}
               <div className="item-toolbar"><h2>{view === "research" ? "Research" : tabs.find((tab) => tab.id === activeTab)?.label}</h2><label className="search-box"><span aria-hidden="true">⌕</span><input placeholder="Find in your trip..." value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Filter trip details" /></label></div>
+              {view==="itinerary"&&<div className="premium-mobile-timeline">{items.length?items.map(i=><article className="premium-timeline-card" key={i.id}><span className="premium-time">{scheduleLabel(i)||"Unscheduled"}</span><button className="premium-next-item" onClick={()=>editItem(i)}><span className={"item-type-icon "+i.type}>{icons[i.type]}</span><span><strong>{i.title}</strong><small>{detailSummary(i)||labels[i.type]}</small>{i.priceMinorUnits!=null&&<small>{money(i.priceMinorUnits,activeTrip.currency)}</small>}</span><span aria-hidden="true">→</span></button></article>):<p>No details match these filters.</p>}<button className="button button-primary" onClick={()=>openNewItem()}>＋ Add a detail</button></div>}
               {view === "itinerary" && activeTab === "place" ? (
                 <div className="table-scroll">
                   <table className="items-table places-table">
