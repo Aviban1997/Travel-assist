@@ -1,0 +1,7 @@
+backend/data/
+backend/data/wayfare.sqlite
+.env*
+.git/
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
