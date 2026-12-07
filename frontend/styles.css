@@ -350,3 +350,15 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 @media (max-width: 360px) { .field-grid { grid-template-columns: minmax(0,1fr); } .summary-card { gap: 6px; padding: 8px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+
+/* iOS standalone safe areas and narrow screens */
+@media (max-width: 650px) {
+ .sidebar { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding-top: calc(8px + env(safe-area-inset-top)); padding-left: max(12px,env(safe-area-inset-left)); padding-right: max(12px,env(safe-area-inset-right)); }
+ .sidebar .brand, .mobile-trip-picker { grid-column: span 2; min-width: 0; }
+ .sidebar .nav-link { width: 100%; min-width: 0; }
+ .main-content, .page { min-width: 0; }
+ .page { padding-left: max(12px,env(safe-area-inset-left)); padding-right: max(12px,env(safe-area-inset-right)); }
+ .modal-overlay { padding-top: max(12px,env(safe-area-inset-top)); }
+ .modal-card { max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+ .timeline-row { grid-template-columns: 82px 15px minmax(0,1fr); }
+}
