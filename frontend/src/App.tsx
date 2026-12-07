@@ -545,15 +545,11 @@ function App() {
 
           {!loading && activeTrip && view === "overview" && (
             <>
-              <div className="page-heading">
-                <div><span className="eyebrow">YOUR TRIP, ALL IN ONE PLACE</span><h1>{activeTrip.name}</h1><p>{activeTrip.destination} · {activeTrip.travelers} travelers</p><button className="text-button" onClick={() => { setEditingTrip(activeTrip); setTripModal(true); }}>Edit trip details</button></div>
-                <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
-              </div>
-              <section className="hero-card">
-                <div className="hero-copy"><span className="hero-kicker">A LITTLE LESS PLANNING, A LOT MORE WANDERING</span><h2>Explore {activeTrip.destination}.</h2><p>Flights, stays, little discoveries — keep every detail together, and enjoy the fun of planning.</p></div>
-                <div className="hero-art" style={{ backgroundImage: "linear-gradient(135deg, #244b40, #72917b)" }}><span className="hero-art-badge">✦ &nbsp; {activeTrip.destination}</span></div>
-              </section>
-              <div className="summary-grid">
+              <div className="page-heading v2-heading"><div><span className="eyebrow">YOUR NEXT ADVENTURE</span><h1>Discover {activeTrip.destination}</h1></div></div>
+              <section className="v2-hero"><span>{activeTrip.name}</span><h2>Ready for your journey?</h2><p>{dateRange(activeTrip.startDate, activeTrip.endDate)} · {count("place")} places</p><button onClick={() => { setEditingTrip(activeTrip); setTripModal(true); }}>Edit trip →</button></section>
+              <section className="v2-today"><h2>Planned destination</h2><div className="v2-destination"><strong>{sortItems(activeTrip.items).find(item => item.type === "place")?.title || activeTrip.destination}</strong><p>{count("place")} places saved in your itinerary</p></div><button className="button button-primary v2-wide" onClick={() => { setView("itinerary"); setActiveTab("place"); setQuery(""); }}>View planned stops →</button>
+              <h2>Quick access</h2><div className="v2-quick">{([["transport","Driver"],["stay","Hotel"],["guide","Guide"]] as [ItemType,string][]).map(([type,label]) => <button key={type} onClick={() => {setView("itinerary");setActiveTab(type);setQuery("");}}>{label}</button>)}<button onClick={() => document.getElementById("trip-budget")?.scrollIntoView({block:"center"})}>Expenses</button></div></section>
+              <div className="summary-grid" id="trip-budget">
                 <div className="summary-card"><span className="summary-icon">✈</span><div><div className="summary-number">{count("flight")}</div><div className="summary-label">Flights</div></div></div>
                 <div className="summary-card"><span className="summary-icon">⌂</span><div><div className="summary-number">{count("stay")}</div><div className="summary-label">Stays</div></div></div>
                 <div className="summary-card"><span className="summary-icon">◎</span><div><div className="summary-number">{count("place")}</div><div className="summary-label">Places to visit</div></div></div>
