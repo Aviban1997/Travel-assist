@@ -174,7 +174,7 @@ function detailSummary(item: TripItem) {
   const details = item.details ?? {};
   if (item.type === "flight") {
     const route = [details.from, details.to].filter(Boolean).join(" → ");
-    return [route, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
+    return [route, details.arriveDate && `Arrives ${formatDate(details.arriveDate)}${details.arriveTime ? ` ${details.arriveTime}` : ""}`, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
   }
   if (item.type === "stay") {
     return [details.property, details.location, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
@@ -210,6 +210,8 @@ function App() {
   const [placeImageUrl, setPlaceImageUrl] = useState("");
   const [placeImagePreviewFailed, setPlaceImagePreviewFailed] = useState(false);
   const [researchQuery, setResearchQuery] = useState("");
+  const [formError, setFormError] = useState("");
+  useEffect(() => { setFormError(""); }, [tripModal, itemModal]);
 
   const activeTrip = trips.find((trip) => trip.id === activeTripId) ?? null;
 
@@ -279,6 +281,7 @@ function App() {
   async function submitTrip(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (!String(form.get("name") || "").trim() || !String(form.get("destination") || "").trim()) { setFormError("Enter a trip name and destination."); return; }
     const startDate = String(form.get("startDate") || "") || null;
     const endDate = String(form.get("endDate") || "") || null;
     if (startDate && endDate && endDate < startDate) {
@@ -312,6 +315,7 @@ function App() {
     if (!activeTrip) return;
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title") || "").trim();
+    if (!title) { setFormError("Enter a name for this detail."); return; }
     const priceValue = String(form.get("price") || "").trim();
     const price = priceValue ? Number(priceValue) : null;
     const fractionDigits = currencyFractionDigits(activeTrip.currency);
@@ -391,12 +395,10 @@ function App() {
   }
 
   function promptSearch() {
-    const term = window.prompt(`What would you like to find${activeTrip?.destination ? ` about ${activeTrip.destination}` : ""}?`);
-    if (!term?.trim()) return;
-    const search = `${term.trim()} ${activeTrip?.destination ?? ""}`.trim();
-    window.open(`https://www.google.com/search?q=${encodeURIComponent(search)}`, "_blank", "noopener,noreferrer");
     setView("research");
     setActiveTab("research");
+    setQuery("");
+    window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".research-toolbar input")?.focus());
   }
 
   function renderItemFormFields() {
@@ -533,8 +535,8 @@ function App() {
                 <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
               </div>
               <section className="hero-card">
-                <div className="hero-copy"><span className="hero-kicker">A LITTLE LESS PLANNING, A LOT MORE WANDERING</span><h2>Your next adventure is taking shape.</h2><p>Flights, stays, little discoveries — keep every detail together, and enjoy the fun of planning.</p></div>
-                <div className="hero-art" role="img" aria-label="A sunlit street in Lisbon"><span className="hero-art-badge">✦ &nbsp; Your next great story</span></div>
+                <div className="hero-copy"><span className="hero-kicker">A LITTLE LESS PLANNING, A LOT MORE WANDERING</span><h2>Explore {activeTrip.destination}.</h2><p>Flights, stays, little discoveries — keep every detail together, and enjoy the fun of planning.</p></div>
+                <div className="hero-art" style={{ backgroundImage: "linear-gradient(135deg, #244b40, #72917b)" }}><span className="hero-art-badge">✦ &nbsp; {activeTrip.destination}</span></div>
               </section>
               <div className="summary-grid">
                 <div className="summary-card"><span className="summary-icon">✈</span><div><div className="summary-number">{count("flight")}</div><div className="summary-label">Flights</div></div></div>
@@ -601,7 +603,7 @@ function App() {
                             <td data-label="Visit">{scheduleLabel(item) || "—"}</td>
                             <td data-label="Photo">{imageUrl ? <a href={imageUrl} target="_blank" rel="noopener noreferrer"><img className="place-table-image" src={imageUrl} alt={`${item.title} photo`} loading="lazy" /></a> : <span className="photo-empty">No photo</span>}</td>
                             <td className="price-column" data-label="Price">{money(item.priceMinorUnits, activeTrip.currency)}</td>
-                            <td><div className="item-actions"><button title="Edit" aria-label={`Edit ${item.title}`} onClick={() => editItem(item)}>✎</button><button title="Delete" aria-label={`Delete ${item.title}`} onClick={() => void deleteItem(item)}>×</button></div></td>
+                            <td><div className="item-actions"><button title="Edit" aria-label={`Edit ${item.title}`} onClick={() => editItem(item)}>✎</button><button title="Delete" aria-label={`Delete ${item.title}`} onClick={() => void deleteItem(item)}>🗑</button></div></td>
                           </tr>
                         );
                       })}
@@ -620,7 +622,7 @@ function App() {
                         <td data-label="Date">{scheduleLabel(item) || "—"}</td>
                         <td className="details-cell" data-label="Details">{detailSummary(item) || item.details?.notes || "—"}</td>
                         <td className="price-column" data-label="Price">{money(item.priceMinorUnits, activeTrip.currency)}</td>
-                        <td><div className="item-actions"><button title="Edit" aria-label={`Edit ${item.title}`} onClick={() => { setEditingItem(item); setItemType(item.type); setItemModal(true); }}>✎</button><button title="Delete" aria-label={`Delete ${item.title}`} onClick={() => void deleteItem(item)}>×</button></div></td>
+                        <td><div className="item-actions"><button title="Edit" aria-label={`Edit ${item.title}`} onClick={() => editItem(item)}>✎</button><button title="Delete" aria-label={`Delete ${item.title}`} onClick={() => void deleteItem(item)}>🗑</button></div></td>
                       </tr>
                     ))}
                     {!items.length && <tr className="table-empty-row"><td className="table-empty" colSpan={6}><strong>{query ? "Nothing found just yet" : "No details added yet"}</strong><p>{query ? "Try another search or clear the filter." : "Add a booking, place, research link, or note to start building your trip."}</p>{!query && <button className="button button-primary" onClick={() => openNewItem(view === "research" ? "research" : activeTab === "all" ? undefined : activeTab)}>＋ Add a detail</button>}</td></tr>}
@@ -637,16 +639,17 @@ function App() {
         <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="trip-modal-title">
           <button type="button" className="modal-close" onClick={() => setTripModal(false)} aria-label="Close">×</button>
           <span className="eyebrow">A NEW ADVENTURE</span><h2 id="trip-modal-title">{editingTrip ? "Edit your trip" : "Where to next?"}</h2><p className="modal-intro">Start with the basics. You can add all the details as you go.</p>
-          <form onSubmit={(event) => void submitTrip(event)}>
-            <label className="field-label">Trip name<input name="name" required maxLength={60} defaultValue={editingTrip?.name ?? ""} placeholder="A week in Lisbon" /></label>
-            <label className="field-label">Destination<input name="destination" required maxLength={80} defaultValue={editingTrip?.destination ?? ""} placeholder="Lisbon, Portugal" /></label>
+          <form onInvalid={(event) => { const field = event.target as HTMLInputElement; setFormError(field.validationMessage || "Check the required fields."); }} onSubmit={(event) => { setFormError(""); void submitTrip(event); }}>
+            {formError && <p role="alert" className="field-hint">{formError}</p>}
+            <label className="field-label">Trip name (required)<input name="name" required maxLength={60} defaultValue={editingTrip?.name ?? ""} placeholder="A week in Lisbon" /></label>
+            <label className="field-label">Destination (required)<input name="destination" required maxLength={80} defaultValue={editingTrip?.destination ?? ""} placeholder="Lisbon, Portugal" /></label>
             <div className="field-grid">
               <label className="field-label">Start date<input name="startDate" type="date" defaultValue={editingTrip?.startDate?.slice(0, 10) ?? ""} /></label>
               <label className="field-label">End date<input name="endDate" type="date" defaultValue={editingTrip?.endDate?.slice(0, 10) ?? ""} /></label>
             </div>
             <div className="field-grid">
               <label className="field-label">Travelers<input name="travelers" type="number" min={1} max={30} defaultValue={editingTrip?.travelers ?? 2} /></label>
-              <label className="field-label">Price currency<select name="currency" defaultValue={editingTrip?.currency ?? "USD"}><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option><option>JPY</option></select></label>
+              <label className="field-label">Price currency<select name="currency" defaultValue={editingTrip?.currency ?? activeTrip?.currency ?? "USD"}><option>USD</option><option>EUR</option><option>GBP</option><option>INR</option><option>CAD</option><option>AUD</option><option>JPY</option></select></label>
             </div>
             <p className="field-hint">All prices use this currency. Changing it later does not convert saved amounts.</p>
             <div className="modal-actions">{editingTrip && <button type="button" className="button button-danger" onClick={() => void deleteTrip()}>Delete trip</button>}<button type="button" className="button button-quiet" onClick={() => setTripModal(false)}>Cancel</button><button type="submit" className="button button-primary">{editingTrip ? "Save changes" : "Create trip"} →</button></div>
@@ -658,9 +661,10 @@ function App() {
         <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
           <button type="button" className="modal-close" onClick={() => setItemModal(false)} aria-label="Close">×</button>
           <span className="eyebrow">MAKE IT YOURS</span><h2 id="item-modal-title">{editingItem ? "Edit trip detail" : "Add to your trip"}</h2><p className="modal-intro">Keep all the important details in one easy-to-find place.</p>
-          <form onSubmit={(event) => void submitItem(event)}>
+          <form onInvalid={(event) => { const field = event.target as HTMLInputElement; setFormError(field.validationMessage || "Check the required fields."); }} onSubmit={(event) => { setFormError(""); void submitItem(event); }}>
+            {formError && <p role="alert" className="field-hint">{formError}</p>}
             <label className="field-label">What are you adding?<select value={itemType} onChange={(event) => setItemType(event.target.value as ItemType)} disabled={Boolean(editingItem)}>{itemTypes.map((type) => <option value={type} key={type}>{icons[type]}　{labels[type]}</option>)}</select></label>
-            <label className="field-label">Name<input name="title" required maxLength={140} value={itemTitle} onChange={(event) => setItemTitle(event.target.value)} placeholder={itemType === "flight" ? "e.g. British Airways BA123" : itemType === "stay" ? "e.g. Casa do Mercado" : itemType === "guide" ? "e.g. Maya Chen" : "Give this detail a name"} /></label>
+            <label className="field-label">Name (required)<input name="title" required maxLength={140} value={itemTitle} onChange={(event) => setItemTitle(event.target.value)} placeholder={itemType === "flight" ? "e.g. British Airways BA123" : itemType === "stay" ? "e.g. Casa do Mercado" : itemType === "guide" ? "e.g. Maya Chen" : "Give this detail a name"} /></label>
             <div className="field-grid">
               <label className="field-label">Price ({activeTrip.currency})<input name="price" type="number" min={0} step={10 ** -currencyFractionDigits(activeTrip.currency)} defaultValue={editingItem?.priceMinorUnits == null ? "" : (editingItem.priceMinorUnits / (10 ** currencyFractionDigits(activeTrip.currency))).toFixed(currencyFractionDigits(activeTrip.currency))} placeholder="0.00" /></label>
               <div className="field-hint price-hint">Optional. Leave blank if you don't know it yet.</div>
