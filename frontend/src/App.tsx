@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { api } from "./api";
 import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, type TripItemInput } from "./types";
 
-type View = "overview" | "itinerary" | "research";
+type View = "overview" | "itinerary" | "research" | "map" | "wallet" | "profile";
 type Field = { key: string; label: string; type?: string; placeholder?: string };
 
 const labels: Record<ItemType, string> = {
@@ -53,6 +53,8 @@ const itemFields: Record<ItemType, Field[]> = {
     { key: "checkIn", label: "Check-in", type: "date" },
     { key: "checkOut", label: "Check-out", type: "date" },
     { key: "confirmation", label: "Confirmation code" },
+    { key: "phone", label: "Hotel phone", type: "tel" },
+    { key: "notes", label: "Notes" },
   ],
   transport: [
     { key: "provider", label: "Provider", placeholder: "e.g. taxi, Uber, train" },
@@ -198,6 +200,11 @@ function App() {
   const [view, setView] = useState<View>("overview");
   const [activeTab, setActiveTab] = useState<"all" | ItemType>("all");
   const [query, setQuery] = useState("");
+  const [planDay,setPlanDay] = useState("");
+  const [gps,setGps] = useState<{lat:number;lng:number;accuracy:number}|null>(null);
+  const [gpsEnabled,setGpsEnabled] = useState(false);
+  const [gpsError,setGpsError] = useState("");
+  useEffect(() => { if (!gpsEnabled) return; if (!navigator.geolocation) {setGpsError("Location is unavailable.");return;} const id=navigator.geolocation.watchPosition(p=>{setGps({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy});setGpsError("");},e=>setGpsError(e.message),{enableHighAccuracy:true,timeout:15000});return ()=>navigator.geolocation.clearWatch(id); },[gpsEnabled]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -496,9 +503,11 @@ function App() {
         </label>
         <div className="sidebar-label">YOUR SPACE</div>
         {([
-          ["overview", "◫", "Trip overview"],
-          ["itinerary", "▤", "Itinerary"],
-          ["research", "⌕", "Research & links"],
+          ["overview", "⌂", "Today"],
+          ["map", "◇", "Map"],
+          ["itinerary", "▤", "Plan"],
+          ["wallet", "▣", "Wallet"],
+          ["profile", "○", "Profile"],
         ] as [View, string, string][]).map(([id, icon, label]) => (
           <button className={`nav-link ${view === id ? "is-active" : ""}`} key={id} aria-label={label} aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setActiveTab(id === "research" ? "research" : "all"); setQuery(""); }}>
             <span className="nav-icon" aria-hidden="true">{icon}</span>{label}
@@ -518,13 +527,13 @@ function App() {
           {!trips.length && <div className="trip-list-empty">Your trips will show up here once you create one.</div>}
         </div>
         <div className="sidebar-spacer" />
-        <button className="nav-link" onClick={openNewTrip}>＋ New trip</button>
+        <button className="nav-link desktop-new-trip" onClick={openNewTrip}>＋ New trip</button>
         <div className="sidebar-footer"><div className="footer-avatar" aria-hidden="true">✦</div><div><strong>Your travel space</strong><span>Saved to your database</span></div></div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
-          <div className="breadcrumb"><span>My trips</span><span className="crumb-slash">/</span><strong>{view === "overview" ? "Overview" : view === "itinerary" ? "Itinerary" : "Research & links"}</strong></div>
+          <div className="breadcrumb"><span>My trips</span><span className="crumb-slash">/</span><strong>{view === "overview" ? "Today" : view === "itinerary" ? "Plan" : view === "map" ? "Map" : view === "wallet" ? "Wallet" : view === "profile" ? "Profile" : "Research & links"}</strong></div>
           <div className="topbar-actions">
             {activeTrip && <button className="button button-quiet" onClick={promptSearch}><span aria-hidden="true">↗</span> Search the web</button>}
             <button className="button button-primary" disabled={!activeTrip} onClick={() => openNewItem()}><span aria-hidden="true">＋</span> Add to trip</button>
@@ -547,7 +556,7 @@ function App() {
             <>
               <div className="page-heading v2-heading"><div><span className="eyebrow">YOUR NEXT ADVENTURE</span><h1>Discover {activeTrip.destination}</h1></div></div>
               <section className="v2-hero"><span>{activeTrip.name}</span><h2>Ready for your journey?</h2><p>{dateRange(activeTrip.startDate, activeTrip.endDate)} · {count("place")} places</p><button onClick={() => { setEditingTrip(activeTrip); setTripModal(true); }}>Edit trip →</button></section>
-              <section className="v2-today"><h2>Planned destination</h2><div className="v2-destination"><strong>{sortItems(activeTrip.items).find(item => item.type === "place")?.title || activeTrip.destination}</strong><p>{count("place")} places saved in your itinerary</p></div><button className="button button-primary v2-wide" onClick={() => { setView("itinerary"); setActiveTab("place"); setQuery(""); }}>View planned stops →</button>
+              <section className="v2-today"><h2>Planned destination</h2><div className="v2-destination"><strong>{sortItems(activeTrip.items).find(item => item.type === "place")?.title || activeTrip.destination}</strong><p>{count("place")} places saved in your itinerary</p></div><button className="button button-primary v2-wide" onClick={() => { setView("map"); setActiveTab("place"); setQuery(""); }}>View planned stops →</button>
               <h2>Quick access</h2><div className="v2-quick">{([["transport","Driver"],["stay","Hotel"],["guide","Guide"]] as [ItemType,string][]).map(([type,label]) => <button key={type} onClick={() => {setView("itinerary");setActiveTab(type);setQuery("");}}>{label}</button>)}<button onClick={() => document.getElementById("trip-budget")?.scrollIntoView({block:"center"})}>Expenses</button></div></section>
               <div className="summary-grid" id="trip-budget">
                 <div className="summary-card"><span className="summary-icon">✈</span><div><div className="summary-number">{count("flight")}</div><div className="summary-label">Flights</div></div></div>
@@ -587,12 +596,31 @@ function App() {
             </>
           )}
 
-          {!loading && activeTrip && view !== "overview" && (
+          {!loading && activeTrip && view === "map" && <>
+            <div className="page-heading v2-heading"><div><span className="eyebrow">ROUTE & LOCATION</span><h1>Journey map</h1></div></div>
+            <section className="v2-route"><h2>Planned stops</h2><p>Open a stop in Maps for geographic directions.</p>{sortItems(activeTrip.items).filter(i=>i.type==="place").map((i,n)=><a key={i.id} className="v2-stop" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(i.title+" "+(i.details?.location||activeTrip.destination))} target="_blank" rel="noopener noreferrer"><span>{n+1}</span>{i.title} ↗</a>)}{!count("place")&&<p>No stops saved yet.</p>}</section>
+            <section className="v2-destination"><span className="eyebrow">{gpsEnabled?"LOCATION REQUESTED":"GPS NOT ENABLED"}</span><h2>Your location</h2>{gpsEnabled&&gps&&<p>{gps.lat.toFixed(5)}, {gps.lng.toFixed(5)} · accuracy {Math.round(gps.accuracy)} m</p>}{gpsError&&gpsEnabled&&<p role="alert">{gpsError}</p>}<button className="button button-primary v2-wide" onClick={()=>setGpsEnabled(!gpsEnabled)}>{gpsEnabled?"Stop live location":"Enable live location"}</button>{gpsEnabled&&gps&&<a href={"https://www.google.com/maps/search/?api=1&query="+gps.lat+","+gps.lng} target="_blank" rel="noopener noreferrer">Open my location in Maps ↗</a>}</section>
+          </>}
+          {!loading && activeTrip && view === "wallet" && <>
+            <div className="page-heading v2-heading"><div><span className="eyebrow">TRAVEL ESSENTIALS</span><h1>Travel wallet</h1></div></div>
+            <div className="v2-stack">
+              <button className="v2-wallet-card" onClick={()=>{setView("itinerary");setActiveTab("all");setQuery("");}}><strong>Bookings</strong><span>Hotels, transport and reservations</span></button>
+              <section className="v2-wallet-card"><strong>Contacts</strong><span>Driver, guide and hotel</span>{quickCalls.map(c=><a key={c.id} href={c.href}>{c.name} · {c.phone} ↗</a>)}<div className="v2-quick"><button onClick={()=>openNewItem("transport")}>Driver</button><button onClick={()=>openNewItem("guide")}>Guide</button><button onClick={()=>openNewItem("stay")}>Hotel</button></div></section>
+              <button className="v2-wallet-card" onClick={()=>{setView("research");setActiveTab("research");setQuery("");}}><strong>Documents & links</strong><span>Saved travel references</span></button>
+              <section className="v2-wallet-card"><strong>Expenses</strong><span>{money(tripTotal,activeTrip.currency)} planned total</span>{activeTrip.items.filter(i=>i.priceMinorUnits!=null).map(i=><button className="text-button" key={i.id} onClick={()=>editItem(i)}>{i.title} · {money(i.priceMinorUnits,activeTrip.currency)}</button>)}</section>
+            </div><button className="button button-primary v2-wide" onClick={()=>openNewItem()}>＋ Add travel information</button>
+          </>}
+          {!loading && activeTrip && view === "profile" && <>
+            <div className="page-heading v2-heading"><div><span className="eyebrow">TRIP SETTINGS</span><h1>Your travel space</h1></div></div>
+            <div className="v2-stack"><button className="v2-wallet-card" onClick={()=>{setEditingTrip(activeTrip);setTripModal(true);}}><strong>{activeTrip.name}</strong><span>Edit dates, travellers and destination</span></button><button className="v2-wallet-card" onClick={()=>setView("map")}><strong>Location permissions</strong><span>Manage live location in the Map tab</span></button><section className="v2-wallet-card"><strong>Offline storage</strong><span>Offline app access is not available yet. Export a copy of your trip below.</span></section><button className="v2-wallet-card" onClick={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(activeTrip,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="wayfare-trip.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}><strong>Backup & export</strong><span>Download your travel records as JSON</span></button></div><button className="button button-primary v2-wide" onClick={openNewTrip}>＋ Create another trip</button>
+          </>}
+          {!loading && activeTrip && (view === "itinerary" || view === "research") && (
             <>
               <div className="page-heading">
                 <div><span className="eyebrow">{view === "research" ? "COLLECT YOUR CURIOSITY" : "THE WHOLE TRIP, IN ONE PLACE"}</span><h1>{view === "research" ? "Research & links" : "Your itinerary"}</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
                 <div className="trip-dates"><span className="date-icon">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
               </div>
+              {view==="itinerary" && <section className="v2-day-plan"><div className="v2-days"><button className={!planDay?"selected":""} onClick={()=>setPlanDay("")}>All days</button>{Array.from(new Set(sortItems(activeTrip.items).map(i=>detailDate(i)).filter(Boolean))).map((day,n)=><button key={day} className={planDay===day?"selected":""} onClick={()=>setPlanDay(day||"")}>Day {n+1}</button>)}</div><h2>{planDay?formatDate(planDay):"Day by day"}</h2>{sortItems(activeTrip.items).filter(i=>!planDay||detailDate(i)===planDay).map((i,n)=><button key={i.id} className="v2-wallet-card" onClick={()=>editItem(i)}><strong>{String(n+1).padStart(2,"0")} · {i.title}</strong><span>{labels[i.type]} · {scheduleLabel(i)||"Time not set"}</span></button>)}<button className="button button-primary v2-wide" onClick={()=>openNewItem("place")}>＋ Add a stop</button></section>}
               <div className="tabbar" role="tablist" aria-label="Filter itinerary">
                 {tabs.map((tab) => <button key={tab.id} className={`tab-button ${activeTab === tab.id && (view !== "research" || tab.id === "research") ? "is-active" : ""}`} role="tab" aria-selected={activeTab === tab.id} onClick={() => { setActiveTab(tab.id); setView(tab.id === "research" ? "research" : "itinerary"); setQuery(""); }}>
                   {tab.label}<span className="tab-count">{tab.id === "all" ? activeTrip.items.length : count(tab.id)}</span>
