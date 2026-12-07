@@ -432,3 +432,25 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
  .sidebar > .nav-link .nav-icon { color:inherit; font-size:23px; }
  .sidebar > .nav-link.is-active { background:white; color:#194a3b; box-shadow:none; font-weight:700; }
 }
+
+.v2-stack,.v2-day-plan { display:grid; gap:12px; }
+.v2-wallet-card { display:flex; flex-direction:column; align-items:flex-start; gap:10px; width:100%; text-align:left; border:0; background:white; color:#17352e; border-radius:16px; padding:15px; min-height:82px; font:inherit; }
+.v2-wallet-card strong { font-size:16px; }
+.v2-wallet-card span { color:#63786d; font-size:12px; }
+.v2-wallet-card .v2-quick { width:100%; }
+.v2-days { display:flex; overflow-x:auto; gap:8px; padding-bottom:4px; }
+.v2-days button { flex:none; min-height:44px; border:0; border-radius:12px; background:#e4ebe2; color:#17352e; padding:0 15px; font-weight:700; }
+.v2-days button.selected { background:#194a3b; color:white; }
+.v2-route { background:#d9e5d7; border-radius:16px; padding:20px; margin-bottom:20px; }
+.v2-stop { display:flex; align-items:center; gap:12px; min-height:56px; color:#17352e; text-decoration:none; font-weight:700; }
+.v2-stop span { background:#194a3b; color:white; border:3px solid white; border-radius:50%; width:32px; height:32px; display:grid; place-items:center; }
+@media(max-width:650px) {
+ .sidebar > .nav-link { width:20%; height:calc(76px + env(safe-area-inset-bottom)); border-top:1px solid #e4ebe2; }
+ .sidebar > .nav-link:nth-of-type(1){left:0}
+ .sidebar > .nav-link:nth-of-type(2){left:20%}
+ .sidebar > .nav-link:nth-of-type(3){left:40%}
+ .sidebar > .nav-link:nth-of-type(4){left:60%}
+ .sidebar > .nav-link:nth-of-type(5){left:80%}
+ .sidebar > .desktop-new-trip { display:none; }
+ .page { padding-bottom:calc(100px + env(safe-area-inset-bottom)); }
+}
