@@ -11,6 +11,8 @@ const labels: Record<ItemType, string> = {
   transport: "Taxi & transport",
   place: "Place to visit",
   guide: "Guide",
+  visa: "Visa",
+  fee: "Fee",
   research: "Research",
   note: "Note",
 };
@@ -21,6 +23,8 @@ const icons: Record<ItemType, string> = {
   transport: "↗",
   place: "◎",
   guide: "♧",
+  visa: "▣",
+  fee: "₹",
   research: "⌕",
   note: "▤",
 };
@@ -32,6 +36,8 @@ const tabs: { id: "all" | ItemType; label: string }[] = [
   { id: "transport", label: "Transport" },
   { id: "place", label: "Places" },
   { id: "guide", label: "Guides" },
+  { id: "visa", label: "Visas" },
+  { id: "fee", label: "Fees" },
   { id: "research", label: "Research" },
   { id: "note", label: "Notes" },
 ];
@@ -79,6 +85,23 @@ const itemFields: Record<ItemType, Field[]> = {
     { key: "phone", label: "Guide phone (optional)", type: "tel", placeholder: "+975 17 123 456" },
     { key: "url", label: "Website or booking link", type: "url", placeholder: "https://" },
     { key: "confirmation", label: "Booking reference" },
+    { key: "notes", label: "Notes", placeholder: "Anything to remember" },
+  ],
+  visa: [
+    { key: "country", label: "Country or region", placeholder: "e.g. Japan" },
+    { key: "visaType", label: "Visa type", placeholder: "e.g. Tourist visa" },
+    { key: "date", label: "Application or appointment date", type: "date" },
+    { key: "status", label: "Status", placeholder: "e.g. To apply, submitted, approved" },
+    { key: "confirmation", label: "Application reference" },
+    { key: "url", label: "Application website", type: "url", placeholder: "https://" },
+    { key: "notes", label: "Notes", placeholder: "Documents to prepare or other reminders" },
+  ],
+  fee: [
+    { key: "feeType", label: "Fee type", placeholder: "e.g. Tourist tax, baggage fee" },
+    { key: "paidTo", label: "Paid to", placeholder: "e.g. City office, airline" },
+    { key: "date", label: "Due or payment date", type: "date" },
+    { key: "confirmation", label: "Payment reference" },
+    { key: "url", label: "Payment or receipt link", type: "url", placeholder: "https://" },
     { key: "notes", label: "Notes", placeholder: "Anything to remember" },
   ],
   research: [
@@ -188,6 +211,12 @@ function detailSummary(item: TripItem) {
   if (item.type === "place") return [details.location, details.notes].filter(Boolean).join(" · ");
   if (item.type === "guide") {
     return [details.location, details.language, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
+  }
+  if (item.type === "visa") {
+    return [details.country, details.visaType, details.status, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
+  }
+  if (item.type === "fee") {
+    return [details.feeType, details.paidTo, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
   }
   return details.notes || "";
 }
