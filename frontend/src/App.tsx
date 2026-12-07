@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { api } from "./api";
 import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, type TripItemInput } from "./types";
 
-type View = "overview" | "itinerary" | "research";
+type View = "overview" | "itinerary" | "map" | "research";
 type Field = { key: string; label: string; type?: string; placeholder?: string };
 
 const labels: Record<ItemType, string> = {
@@ -122,9 +122,17 @@ function formatDate(value?: string | null) {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+function formatShortDate(value?: string | null) {
+  if (!value) return "";
+  const date = new Date(`${value.slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.valueOf())
+    ? value
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 function dateRange(start?: string | null, end?: string | null) {
-  if (start && end) return `${formatDate(start)} – ${formatDate(end)}`;
-  return formatDate(start || end) || "Dates not set";
+  if (start && end) return `${formatShortDate(start)} – ${formatShortDate(end)}`;
+  return formatShortDate(start || end) || "Dates not set";
 }
 
 function currencyFractionDigits(currency: string) {
@@ -177,6 +185,13 @@ function detailTime(item: TripItem) {
   return details.time || "";
 }
 
+function itemRoute(item: TripItem) {
+  const details = item.details ?? {};
+  const from = item.type === "flight" ? details.from : item.type === "transport" ? details.pickup : "";
+  const to = item.type === "flight" ? details.to : item.type === "transport" ? details.dropoff : "";
+  return from?.trim() && to?.trim() ? { from: from.trim(), to: to.trim() } : null;
+}
+
 function scheduleKey(item: TripItem) {
   const date = detailDate(item);
   return date ? `${date}T${detailTime(item) || "23:59"}` : "9999-12-31T23:59";
@@ -225,6 +240,7 @@ function App() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [activeTripId, setActiveTripId] = useState<string | null>(null);
   const [view, setView] = useState<View>("overview");
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | ItemType>("all");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -485,6 +501,17 @@ function App() {
 
   const tripTotal = activeTrip?.items.reduce((sum, item) => sum + (item.priceMinorUnits ?? 0), 0) ?? 0;
   const count = (type: ItemType) => activeTrip?.items.filter((item) => item.type === type).length ?? 0;
+  const routeItems = activeTrip?.items
+    .filter((item) => itemRoute(item) !== null)
+    .sort((a, b) => scheduleKey(a).localeCompare(scheduleKey(b))) ?? [];
+  const selectedRoute = routeItems.find((item) => item.id === selectedRouteId) ?? routeItems[0] ?? null;
+  const selectedRouteDetails = selectedRoute ? itemRoute(selectedRoute) : null;
+  const mapEmbedUrl = selectedRouteDetails
+    ? `https://www.google.com/maps?output=embed&saddr=${encodeURIComponent(selectedRouteDetails.from)}&daddr=${encodeURIComponent(selectedRouteDetails.to)}`
+    : "";
+  const mapDirectionsUrl = selectedRouteDetails
+    ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(selectedRouteDetails.from)}&destination=${encodeURIComponent(selectedRouteDetails.to)}`
+    : "";
   const quickCalls = activeTrip?.items.flatMap((item) => {
     const phone = item.type === "transport" ? item.details?.driverPhone : item.type === "guide" ? item.details?.phone : undefined;
     const href = telephoneHref(phone);
@@ -527,6 +554,7 @@ function App() {
         {([
           ["overview", "◫", "Trip overview"],
           ["itinerary", "▤", "Itinerary"],
+          ["map", "⌖", "Trip map"],
           ["research", "⌕", "Research & links"],
         ] as [View, string, string][]).map(([id, icon, label]) => (
           <button className={`nav-link ${view === id ? "is-active" : ""}`} key={id} aria-label={label} aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setActiveTab(id === "research" ? "research" : "all"); setQuery(""); }}>
@@ -553,7 +581,7 @@ function App() {
 
       <main className="main-content">
         <header className="topbar">
-          <div className="breadcrumb"><span>My trips</span><span className="crumb-slash">/</span><strong>{view === "overview" ? "Overview" : view === "itinerary" ? "Itinerary" : "Research & links"}</strong></div>
+          <div className="breadcrumb"><span>My trips</span><span className="crumb-slash">/</span><strong>{view === "overview" ? "Overview" : view === "itinerary" ? "Itinerary" : view === "map" ? "Trip map" : "Research & links"}</strong></div>
           <div className="topbar-actions">
             {activeTrip && <button className="button button-quiet" onClick={promptSearch}><span aria-hidden="true">↗</span> Search the web</button>}
             <button className="button button-primary" disabled={!activeTrip} onClick={() => openNewItem()}><span aria-hidden="true">＋</span> Add to trip</button>
@@ -620,7 +648,71 @@ function App() {
             </>
           )}
 
-          {!loading && activeTrip && view !== "overview" && (
+          {!loading && activeTrip && view === "map" && (
+            <>
+              <div className="page-heading">
+                <div><span className="eyebrow">YOUR TRIP, ON THE MAP</span><h1>Trip map</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
+                <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
+              </div>
+              <div className="map-layout">
+                <section className="map-panel panel" aria-label="Selected route map">
+                  {selectedRoute && selectedRouteDetails ? (
+                    <>
+                      <iframe
+                        key={selectedRoute.id}
+                        className="map-frame"
+                        src={mapEmbedUrl}
+                        title={`Map from ${selectedRouteDetails.from} to ${selectedRouteDetails.to}`}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                      />
+                      <a className="map-open-link" href={mapDirectionsUrl} target="_blank" rel="noopener noreferrer">Open directions in Google Maps ↗</a>
+                    </>
+                  ) : (
+                    <div className="map-empty">
+                      <span className="map-empty-icon" aria-hidden="true">⌖</span>
+                      <h2>No routes to show yet</h2>
+                      <p>Add a flight with a From and To, or a transfer with Pickup and Drop-off, to see it here.</p>
+                      <button className="button button-primary" onClick={() => openNewItem("flight")}>＋ Add a route</button>
+                    </div>
+                  )}
+                </section>
+                <section className="map-routes panel" aria-label="Trip routes">
+                  <div className="panel-heading"><h2>Routes</h2><span className="panel-caption">{routeItems.length} saved</span></div>
+                  {routeItems.length ? (
+                    <div className="map-route-list">
+                      {routeItems.map((item) => {
+                        const route = itemRoute(item);
+                        if (!route) return null;
+                        const date = detailDate(item);
+                        const time = detailTime(item);
+                        return (
+                          <button
+                            className={`map-route ${selectedRoute?.id === item.id ? "is-selected" : ""}`}
+                            type="button"
+                            key={item.id}
+                            aria-pressed={selectedRoute?.id === item.id}
+                            onClick={() => setSelectedRouteId(item.id)}
+                          >
+                            <span className={`item-type-icon ${item.type}`} aria-hidden="true">{icons[item.type]}</span>
+                            <span className="map-route-content">
+                              <strong>{item.title}</strong>
+                              <span className="map-route-stops">{route.from} <span aria-hidden="true">→</span> {route.to}</span>
+                              <span className="map-route-schedule">{date ? formatShortDate(date) : "Date not set"}{time ? ` · ${time}` : ""} · {labels[item.type]}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="map-routes-empty">Your flights and transfers with complete start and end locations will appear here in date order.</p>
+                  )}
+                </section>
+              </div>
+            </>
+          )}
+
+          {!loading && activeTrip && view !== "overview" && view !== "map" && (
             <>
               <div className="page-heading">
                 <div><span className="eyebrow">{view === "research" ? "COLLECT YOUR CURIOSITY" : "THE WHOLE TRIP, IN ONE PLACE"}</span><h1>{view === "research" ? "Research & links" : "Your itinerary"}</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
