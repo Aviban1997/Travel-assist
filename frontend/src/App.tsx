@@ -169,6 +169,11 @@ function telephoneHref(value?: string) {
   return /^\+?\d{5,15}$/.test(phone) ? `tel:${phone}` : null;
 }
 
+function whatsAppHref(value?: string) {
+  const phone = value?.trim().replace(/\D/g, "") ?? "";
+  return telephoneHref(value) ? `https://wa.me/${phone}` : null;
+}
+
 function detailDate(item: TripItem) {
   const details = item.details ?? {};
   if (item.type === "flight") return details.departDate || details.arriveDate || "";
@@ -622,7 +627,10 @@ function App() {
                   <div className="quick-call-card" key={contact.id}>
                     <span className={`item-type-icon ${contact.type}`} aria-hidden="true">{contact.icon}</span>
                     <div className="quick-call-info"><strong>{contact.name}</strong><span>{contact.contactType} · {contact.phone}</span></div>
-                    <a className="button button-quiet call-button" href={contact.href} aria-label={`Call ${contact.contactType.toLowerCase()} ${contact.name}`}>☎ <span>Call</span></a>
+                    <div className="quick-call-actions">
+                      <a className="button button-quiet call-button" href={contact.href} aria-label={`Call ${contact.contactType.toLowerCase()} ${contact.name}`}>☎ <span>Call</span></a>
+                      <a className="button button-quiet call-button whatsapp-button" href={whatsAppHref(contact.phone) ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Open WhatsApp chat to call ${contact.name}`} title="Open WhatsApp chat to start a voice call">WhatsApp</a>
+                    </div>
                   </div>
                 ))}</div>
               </section>}

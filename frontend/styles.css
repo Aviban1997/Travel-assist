@@ -298,6 +298,9 @@ button { cursor: pointer; }
 .quick-call-info span { color: #7c8980; font-size: 10px; margin-top: 3px; }
 .call-button { flex: 0 0 auto; min-height: 34px; padding: 0 10px; text-decoration: none; white-space: nowrap; }
 .call-button span { display: inline; }
+.quick-call-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.whatsapp-button { border-color: #cfe2d2; color: #267447; font-size: 11px; }
+.whatsapp-button:hover { background: #f0f8f1; }
 @media (max-width: 650px) {
   .places-table { min-width: 0; }
 }
