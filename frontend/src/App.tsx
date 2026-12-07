@@ -213,6 +213,20 @@ function App() {
   const [formError, setFormError] = useState("");
   useEffect(() => { setFormError(""); }, [tripModal, itemModal]);
 
+  useEffect(() => {
+    if (!tripModal && !itemModal) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = document.querySelector<HTMLElement>(".modal-card");
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]") ?? []).filter(el => el.getClientRects().length > 0);
+    focusable()[0]?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); setTripModal(false); setItemModal(false); }
+      if (event.key === "Tab") { const elements = focusable(); const first = elements[0]; const last = elements[elements.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); } }
+    };
+    document.addEventListener("keydown", keydown);
+    return () => { document.removeEventListener("keydown", keydown); previous?.focus(); };
+  }, [tripModal, itemModal]);
+
   const activeTrip = trips.find((trip) => trip.id === activeTripId) ?? null;
 
   const refreshTrips = useCallback(async (preferredId?: string) => {
@@ -486,7 +500,7 @@ function App() {
           ["itinerary", "▤", "Itinerary"],
           ["research", "⌕", "Research & links"],
         ] as [View, string, string][]).map(([id, icon, label]) => (
-          <button className={`nav-link ${view === id ? "is-active" : ""}`} key={id} aria-label={label} onClick={() => { setView(id); setActiveTab(id === "research" ? "research" : "all"); setQuery(""); }}>
+          <button className={`nav-link ${view === id ? "is-active" : ""}`} key={id} aria-label={label} aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setActiveTab(id === "research" ? "research" : "all"); setQuery(""); }}>
             <span className="nav-icon" aria-hidden="true">{icon}</span>{label}
           </button>
         ))}
@@ -504,6 +518,7 @@ function App() {
           {!trips.length && <div className="trip-list-empty">Your trips will show up here once you create one.</div>}
         </div>
         <div className="sidebar-spacer" />
+        <button className="nav-link" onClick={openNewTrip}>＋ New trip</button>
         <div className="sidebar-footer"><div className="footer-avatar" aria-hidden="true">✦</div><div><strong>Your travel space</strong><span>Saved to your database</span></div></div>
       </aside>
 
@@ -519,7 +534,7 @@ function App() {
         <section className="page" aria-live="polite">
           {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
           {loading && <div className="loading-state">Loading your trips…</div>}
-          {!loading && !activeTrip && (
+          {!loading && !activeTrip && !error && (
             <div className="empty-state"><div className="empty-state-card">
               <div className="empty-illustration" aria-hidden="true">✈</div><span className="eyebrow">LESS TABS, MORE TAKEOFF</span>
               <h1>Your next trip starts here.</h1><p>One calm little space for your flights, stays, plans, places to explore, and all those links you keep meaning to save.</p>
@@ -625,7 +640,7 @@ function App() {
                         <td><div className="item-actions"><button title="Edit" aria-label={`Edit ${item.title}`} onClick={() => editItem(item)}>✎</button><button title="Delete" aria-label={`Delete ${item.title}`} onClick={() => void deleteItem(item)}>🗑</button></div></td>
                       </tr>
                     ))}
-                    {!items.length && <tr className="table-empty-row"><td className="table-empty" colSpan={6}><strong>{query ? "Nothing found just yet" : "No details added yet"}</strong><p>{query ? "Try another search or clear the filter." : "Add a booking, place, research link, or note to start building your trip."}</p>{!query && <button className="button button-primary" onClick={() => openNewItem(view === "research" ? "research" : activeTab === "all" ? undefined : activeTab)}>＋ Add a detail</button>}</td></tr>}
+                    {!items.length && <tr className="table-empty-row"><td className="table-empty" colSpan={6}><strong>{query ? "Nothing found just yet" : "No details added yet"}</strong><p>{query ? "Try another search or clear the filter." : activeTab === "note" ? "Save packing reminders, travel tips, or anything you want to remember." : "Add a booking, place, research link, or note to start building your trip."}</p>{!query && <button className="button button-primary" onClick={() => openNewItem(view === "research" ? "research" : activeTab === "all" ? undefined : activeTab)}>＋ Add a detail</button>}</td></tr>}
                   </tbody>
                 </table>
               </div>}
