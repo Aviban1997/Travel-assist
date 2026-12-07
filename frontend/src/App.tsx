@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { api } from "./api";
 import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, type TripItemInput } from "./types";
 
-type View = "overview" | "itinerary" | "research";
+type View = "overview" | "itinerary" | "map" | "research";
 type Field = { key: string; label: string; type?: string; placeholder?: string };
 
 const labels: Record<ItemType, string> = {
@@ -11,6 +11,8 @@ const labels: Record<ItemType, string> = {
   transport: "Taxi & transport",
   place: "Place to visit",
   guide: "Guide",
+  visa: "Visa",
+  fee: "Fee",
   research: "Research",
   note: "Note",
 };
@@ -21,6 +23,8 @@ const icons: Record<ItemType, string> = {
   transport: "↗",
   place: "◎",
   guide: "♧",
+  visa: "▣",
+  fee: "₹",
   research: "⌕",
   note: "▤",
 };
@@ -32,6 +36,8 @@ const tabs: { id: "all" | ItemType; label: string }[] = [
   { id: "transport", label: "Transport" },
   { id: "place", label: "Places" },
   { id: "guide", label: "Guides" },
+  { id: "visa", label: "Visas" },
+  { id: "fee", label: "Fees" },
   { id: "research", label: "Research" },
   { id: "note", label: "Notes" },
 ];
@@ -81,6 +87,23 @@ const itemFields: Record<ItemType, Field[]> = {
     { key: "confirmation", label: "Booking reference" },
     { key: "notes", label: "Notes", placeholder: "Anything to remember" },
   ],
+  visa: [
+    { key: "country", label: "Country or region", placeholder: "e.g. Japan" },
+    { key: "visaType", label: "Visa type", placeholder: "e.g. Tourist visa" },
+    { key: "date", label: "Application or appointment date", type: "date" },
+    { key: "status", label: "Status", placeholder: "e.g. To apply, submitted, approved" },
+    { key: "confirmation", label: "Application reference" },
+    { key: "url", label: "Application website", type: "url", placeholder: "https://" },
+    { key: "notes", label: "Notes", placeholder: "Documents to prepare or other reminders" },
+  ],
+  fee: [
+    { key: "feeType", label: "Fee type", placeholder: "e.g. Tourist tax, baggage fee" },
+    { key: "paidTo", label: "Paid to", placeholder: "e.g. City office, airline" },
+    { key: "date", label: "Due or payment date", type: "date" },
+    { key: "confirmation", label: "Payment reference" },
+    { key: "url", label: "Payment or receipt link", type: "url", placeholder: "https://" },
+    { key: "notes", label: "Notes", placeholder: "Anything to remember" },
+  ],
   research: [
     { key: "url", label: "Website link", type: "url", placeholder: "https://" },
     { key: "notes", label: "What do you want to remember?", placeholder: "Add a note about this link" },
@@ -99,9 +122,17 @@ function formatDate(value?: string | null) {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+function formatShortDate(value?: string | null) {
+  if (!value) return "";
+  const date = new Date(`${value.slice(0, 10)}T12:00:00`);
+  return Number.isNaN(date.valueOf())
+    ? value
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 function dateRange(start?: string | null, end?: string | null) {
-  if (start && end) return `${formatDate(start)} – ${formatDate(end)}`;
-  return formatDate(start || end) || "Dates not set";
+  if (start && end) return `${formatShortDate(start)} – ${formatShortDate(end)}`;
+  return formatShortDate(start || end) || "Dates not set";
 }
 
 function currencyFractionDigits(currency: string) {
@@ -138,6 +169,11 @@ function telephoneHref(value?: string) {
   return /^\+?\d{5,15}$/.test(phone) ? `tel:${phone}` : null;
 }
 
+function whatsAppHref(value?: string) {
+  const phone = value?.trim().replace(/\D/g, "") ?? "";
+  return telephoneHref(value) ? `https://wa.me/${phone}` : null;
+}
+
 function detailDate(item: TripItem) {
   const details = item.details ?? {};
   if (item.type === "flight") return details.departDate || details.arriveDate || "";
@@ -152,6 +188,13 @@ function detailTime(item: TripItem) {
   if (item.type === "transport") return details.pickupTime || "";
   if (item.type === "stay") return details.checkInTime || "";
   return details.time || "";
+}
+
+function itemRoute(item: TripItem) {
+  const details = item.details ?? {};
+  const from = item.type === "flight" ? details.from : item.type === "transport" ? details.pickup : "";
+  const to = item.type === "flight" ? details.to : item.type === "transport" ? details.dropoff : "";
+  return from?.trim() && to?.trim() ? { from: from.trim(), to: to.trim() } : null;
 }
 
 function scheduleKey(item: TripItem) {
@@ -189,6 +232,12 @@ function detailSummary(item: TripItem) {
   if (item.type === "guide") {
     return [details.location, details.language, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
   }
+  if (item.type === "visa") {
+    return [details.country, details.visaType, details.status, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
+  }
+  if (item.type === "fee") {
+    return [details.feeType, details.paidTo, details.confirmation && `Ref ${details.confirmation}`].filter(Boolean).join(" · ");
+  }
   return details.notes || "";
 }
 
@@ -196,6 +245,7 @@ function App() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [activeTripId, setActiveTripId] = useState<string | null>(null);
   const [view, setView] = useState<View>("overview");
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | ItemType>("all");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -212,6 +262,20 @@ function App() {
   const [researchQuery, setResearchQuery] = useState("");
   const [formError, setFormError] = useState("");
   useEffect(() => { setFormError(""); }, [tripModal, itemModal]);
+
+  useEffect(() => {
+    if (!tripModal && !itemModal) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = document.querySelector<HTMLElement>(".modal-card");
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]") ?? []).filter(el => el.getClientRects().length > 0);
+    focusable()[0]?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); setTripModal(false); setItemModal(false); }
+      if (event.key === "Tab") { const elements = focusable(); const first = elements[0]; const last = elements[elements.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); } }
+    };
+    document.addEventListener("keydown", keydown);
+    return () => { document.removeEventListener("keydown", keydown); previous?.focus(); };
+  }, [tripModal, itemModal]);
 
   const activeTrip = trips.find((trip) => trip.id === activeTripId) ?? null;
 
@@ -442,6 +506,17 @@ function App() {
 
   const tripTotal = activeTrip?.items.reduce((sum, item) => sum + (item.priceMinorUnits ?? 0), 0) ?? 0;
   const count = (type: ItemType) => activeTrip?.items.filter((item) => item.type === type).length ?? 0;
+  const routeItems = activeTrip?.items
+    .filter((item) => itemRoute(item) !== null)
+    .sort((a, b) => scheduleKey(a).localeCompare(scheduleKey(b))) ?? [];
+  const selectedRoute = routeItems.find((item) => item.id === selectedRouteId) ?? routeItems[0] ?? null;
+  const selectedRouteDetails = selectedRoute ? itemRoute(selectedRoute) : null;
+  const mapEmbedUrl = selectedRouteDetails
+    ? `https://www.google.com/maps?output=embed&saddr=${encodeURIComponent(selectedRouteDetails.from)}&daddr=${encodeURIComponent(selectedRouteDetails.to)}`
+    : "";
+  const mapDirectionsUrl = selectedRouteDetails
+    ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(selectedRouteDetails.from)}&destination=${encodeURIComponent(selectedRouteDetails.to)}`
+    : "";
   const quickCalls = activeTrip?.items.flatMap((item) => {
     const phone = item.type === "transport" ? item.details?.driverPhone : item.type === "guide" ? item.details?.phone : undefined;
     const href = telephoneHref(phone);
@@ -484,9 +559,10 @@ function App() {
         {([
           ["overview", "◫", "Trip overview"],
           ["itinerary", "▤", "Itinerary"],
+          ["map", "⌖", "Trip map"],
           ["research", "⌕", "Research & links"],
         ] as [View, string, string][]).map(([id, icon, label]) => (
-          <button className={`nav-link ${view === id ? "is-active" : ""}`} key={id} aria-label={label} onClick={() => { setView(id); setActiveTab(id === "research" ? "research" : "all"); setQuery(""); }}>
+          <button className={`nav-link ${view === id ? "is-active" : ""}`} key={id} aria-label={label} aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setActiveTab(id === "research" ? "research" : "all"); setQuery(""); }}>
             <span className="nav-icon" aria-hidden="true">{icon}</span>{label}
           </button>
         ))}
@@ -504,12 +580,13 @@ function App() {
           {!trips.length && <div className="trip-list-empty">Your trips will show up here once you create one.</div>}
         </div>
         <div className="sidebar-spacer" />
+        <button className="nav-link" onClick={openNewTrip}>＋ New trip</button>
         <div className="sidebar-footer"><div className="footer-avatar" aria-hidden="true">✦</div><div><strong>Your travel space</strong><span>Saved to your database</span></div></div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
-          <div className="breadcrumb"><span>My trips</span><span className="crumb-slash">/</span><strong>{view === "overview" ? "Overview" : view === "itinerary" ? "Itinerary" : "Research & links"}</strong></div>
+          <div className="breadcrumb"><span>My trips</span><span className="crumb-slash">/</span><strong>{view === "overview" ? "Overview" : view === "itinerary" ? "Itinerary" : view === "map" ? "Trip map" : "Research & links"}</strong></div>
           <div className="topbar-actions">
             {activeTrip && <button className="button button-quiet" onClick={promptSearch}><span aria-hidden="true">↗</span> Search the web</button>}
             <button className="button button-primary" disabled={!activeTrip} onClick={() => openNewItem()}><span aria-hidden="true">＋</span> Add to trip</button>
@@ -519,7 +596,7 @@ function App() {
         <section className="page" aria-live="polite">
           {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
           {loading && <div className="loading-state">Loading your trips…</div>}
-          {!loading && !activeTrip && (
+          {!loading && !activeTrip && !error && (
             <div className="empty-state"><div className="empty-state-card">
               <div className="empty-illustration" aria-hidden="true">✈</div><span className="eyebrow">LESS TABS, MORE TAKEOFF</span>
               <h1>Your next trip starts here.</h1><p>One calm little space for your flights, stays, plans, places to explore, and all those links you keep meaning to save.</p>
@@ -550,7 +627,10 @@ function App() {
                   <div className="quick-call-card" key={contact.id}>
                     <span className={`item-type-icon ${contact.type}`} aria-hidden="true">{contact.icon}</span>
                     <div className="quick-call-info"><strong>{contact.name}</strong><span>{contact.contactType} · {contact.phone}</span></div>
-                    <a className="button button-quiet call-button" href={contact.href} aria-label={`Call ${contact.contactType.toLowerCase()} ${contact.name}`}>☎ <span>Call</span></a>
+                    <div className="quick-call-actions">
+                      <a className="button button-quiet call-button" href={contact.href} aria-label={`Call ${contact.contactType.toLowerCase()} ${contact.name}`}>☎ <span>Call</span></a>
+                      <a className="button button-quiet call-button whatsapp-button" href={whatsAppHref(contact.phone) ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Open WhatsApp chat to call ${contact.name}`} title="Open WhatsApp chat to start a voice call">WhatsApp</a>
+                    </div>
                   </div>
                 ))}</div>
               </section>}
@@ -576,7 +656,71 @@ function App() {
             </>
           )}
 
-          {!loading && activeTrip && view !== "overview" && (
+          {!loading && activeTrip && view === "map" && (
+            <>
+              <div className="page-heading">
+                <div><span className="eyebrow">YOUR TRIP, ON THE MAP</span><h1>Trip map</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
+                <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
+              </div>
+              <div className="map-layout">
+                <section className="map-panel panel" aria-label="Selected route map">
+                  {selectedRoute && selectedRouteDetails ? (
+                    <>
+                      <iframe
+                        key={selectedRoute.id}
+                        className="map-frame"
+                        src={mapEmbedUrl}
+                        title={`Map from ${selectedRouteDetails.from} to ${selectedRouteDetails.to}`}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                      />
+                      <a className="map-open-link" href={mapDirectionsUrl} target="_blank" rel="noopener noreferrer">Open directions in Google Maps ↗</a>
+                    </>
+                  ) : (
+                    <div className="map-empty">
+                      <span className="map-empty-icon" aria-hidden="true">⌖</span>
+                      <h2>No routes to show yet</h2>
+                      <p>Add a flight with a From and To, or a transfer with Pickup and Drop-off, to see it here.</p>
+                      <button className="button button-primary" onClick={() => openNewItem("flight")}>＋ Add a route</button>
+                    </div>
+                  )}
+                </section>
+                <section className="map-routes panel" aria-label="Trip routes">
+                  <div className="panel-heading"><h2>Routes</h2><span className="panel-caption">{routeItems.length} saved</span></div>
+                  {routeItems.length ? (
+                    <div className="map-route-list">
+                      {routeItems.map((item) => {
+                        const route = itemRoute(item);
+                        if (!route) return null;
+                        const date = detailDate(item);
+                        const time = detailTime(item);
+                        return (
+                          <button
+                            className={`map-route ${selectedRoute?.id === item.id ? "is-selected" : ""}`}
+                            type="button"
+                            key={item.id}
+                            aria-pressed={selectedRoute?.id === item.id}
+                            onClick={() => setSelectedRouteId(item.id)}
+                          >
+                            <span className={`item-type-icon ${item.type}`} aria-hidden="true">{icons[item.type]}</span>
+                            <span className="map-route-content">
+                              <strong>{item.title}</strong>
+                              <span className="map-route-stops">{route.from} <span aria-hidden="true">→</span> {route.to}</span>
+                              <span className="map-route-schedule">{date ? formatShortDate(date) : "Date not set"}{time ? ` · ${time}` : ""} · {labels[item.type]}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="map-routes-empty">Your flights and transfers with complete start and end locations will appear here in date order.</p>
+                  )}
+                </section>
+              </div>
+            </>
+          )}
+
+          {!loading && activeTrip && view !== "overview" && view !== "map" && (
             <>
               <div className="page-heading">
                 <div><span className="eyebrow">{view === "research" ? "COLLECT YOUR CURIOSITY" : "THE WHOLE TRIP, IN ONE PLACE"}</span><h1>{view === "research" ? "Research & links" : "Your itinerary"}</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
@@ -625,7 +769,7 @@ function App() {
                         <td><div className="item-actions"><button title="Edit" aria-label={`Edit ${item.title}`} onClick={() => editItem(item)}>✎</button><button title="Delete" aria-label={`Delete ${item.title}`} onClick={() => void deleteItem(item)}>🗑</button></div></td>
                       </tr>
                     ))}
-                    {!items.length && <tr className="table-empty-row"><td className="table-empty" colSpan={6}><strong>{query ? "Nothing found just yet" : "No details added yet"}</strong><p>{query ? "Try another search or clear the filter." : "Add a booking, place, research link, or note to start building your trip."}</p>{!query && <button className="button button-primary" onClick={() => openNewItem(view === "research" ? "research" : activeTab === "all" ? undefined : activeTab)}>＋ Add a detail</button>}</td></tr>}
+                    {!items.length && <tr className="table-empty-row"><td className="table-empty" colSpan={6}><strong>{query ? "Nothing found just yet" : "No details added yet"}</strong><p>{query ? "Try another search or clear the filter." : activeTab === "note" ? "Save packing reminders, travel tips, or anything you want to remember." : "Add a booking, place, research link, or note to start building your trip."}</p>{!query && <button className="button button-primary" onClick={() => openNewItem(view === "research" ? "research" : activeTab === "all" ? undefined : activeTab)}>＋ Add a detail</button>}</td></tr>}
                   </tbody>
                 </table>
               </div>}

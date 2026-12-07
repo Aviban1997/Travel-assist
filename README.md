@@ -1,6 +1,6 @@
 # Wayfare
 
-Wayfare is a trip-planning workspace for flights, stays, transport, places to visit, guides, research links, and notes. Every trip detail can have an optional price. Prices share the trip's selected currency and are stored as integer minor units (for example, cents or yen) to avoid floating-point rounding.
+Wayfare is a trip-planning workspace for flights, stays, transport, places to visit, guides, visas, fees, research links, and notes. Every trip detail can have an optional price. Prices share the trip's selected currency and are stored as integer minor units (for example, cents or yen) to avoid floating-point rounding.
 
 ## Requirements
 
@@ -67,7 +67,7 @@ For Render, attach a persistent disk mounted at `/var/data` and set `DATABASE_PA
 
 ## Trip data and research
 
-Trip records and details are stored by the API in SQLite. Taxi bookings can include an optional driver phone number; valid taxi and guide numbers appear as one-tap call links on the trip overview. Web searches open Google in a new tab; add a Research item to save a useful URL and notes to a trip. The Places tab is a dedicated table with visit details, photos, and prices. In the place form, use **Search Google Images** to find a photo, then paste its direct URL to preview and save it. Image search opens external results rather than downloading images automatically.
+Trip records and details are stored by the API in SQLite. Visa items can track the destination, visa type, application date, status, and reference; fee items can track the fee type, payee, due or payment date, and reference. Taxi bookings can include an optional driver phone number; valid taxi and guide numbers appear as one-tap call links on the trip overview. Web searches open Google in a new tab; add a Research item to save a useful URL and notes to a trip. The Places tab is a dedicated table with visit details, photos, and prices. In the place form, use **Search Google Images** to find a photo, then paste its direct URL to preview and save it. Image search opens external results rather than downloading images automatically.
 
 ## API
 

@@ -13,6 +13,8 @@ export const ITEM_TYPES = [
   "transport",
   "place",
   "guide",
+  "visa",
+  "fee",
   "research",
   "note",
 ] as const;
