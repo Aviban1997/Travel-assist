@@ -408,3 +408,27 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
  .modal-overlay .modal-card { margin:0 auto; max-width:100%; border-radius:24px 24px 0 0; padding:24px 20px calc(18px + env(safe-area-inset-bottom)); }
  .toast { bottom:calc(80px + env(safe-area-inset-bottom)); z-index:15; }
 }
+
+/* Figma V2 Today — responsive flow, not fixed canvas coordinates */
+:root { --canvas:#f6f5ef; --ink:#17352e; --green:#194a3b; --green-dark:#17352e; --muted:#63786d; }
+.v2-heading .eyebrow { color:#a87536; font-size:11px; }
+.v2-heading h1 { font-size:30px; line-height:1.2; letter-spacing:-.7px; }
+.v2-hero { background:#194a3b; color:white; border-radius:20px; padding:20px 18px 12px; min-height:145px; }
+.v2-hero > span { color:#e9c38c; font-size:11px; font-weight:700; text-transform:uppercase; }
+.v2-hero h2 { font-size:20px; margin:12px 0 14px; }
+.v2-hero p { color:#d6e7da; font-size:13px; margin:0; }
+.v2-hero button { color:white; background:none; border:0; padding:0; min-height:44px; font-size:13px; font-weight:700; }
+.v2-today h2 { font-size:19px; margin:20px 0 8px; }
+.v2-destination { background:white; border-radius:16px; min-height:82px; padding:14px 15px; }
+.v2-destination strong { font-size:16px; }
+.v2-destination p { font-size:12px; color:#63786d; margin:10px 0 0; }
+.v2-wide { width:100%; min-height:48px; border-radius:14px; justify-content:flex-start; margin-top:10px; font-size:14px; }
+.v2-quick { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; }
+.v2-quick button { background:#e4ebe2; color:#17352e; border:0; border-radius:14px; min-height:70px; padding:8px 4px; font-size:12px; font-weight:700; }
+@media(max-width:650px) {
+ .page { padding-inline:max(24px,env(safe-area-inset-left)); }
+ .v2-heading { margin-bottom:20px; }
+ .sidebar > .nav-link { background:white; color:#63786d; }
+ .sidebar > .nav-link .nav-icon { color:inherit; font-size:23px; }
+ .sidebar > .nav-link.is-active { background:white; color:#194a3b; box-shadow:none; font-weight:700; }
+}
