@@ -52,6 +52,7 @@ const itemFields: Record<ItemType, Field[]> = {
     { key: "arriveDate", label: "Arrival date", type: "date" },
     { key: "arriveTime", label: "Arrival time", type: "time" },
     { key: "confirmation", label: "Confirmation code", placeholder: "e.g. ABC123" },
+    { key: "url", label: "Website or booking link (optional)", type: "url", placeholder: "https://" },
   ],
   stay: [
     { key: "property", label: "Property / hotel", placeholder: "e.g. Casa do Mercado" },
@@ -59,6 +60,7 @@ const itemFields: Record<ItemType, Field[]> = {
     { key: "checkIn", label: "Check-in", type: "date" },
     { key: "checkOut", label: "Check-out", type: "date" },
     { key: "confirmation", label: "Confirmation code" },
+    { key: "url", label: "Website or booking link (optional)", type: "url", placeholder: "https://" },
   ],
   transport: [
     { key: "provider", label: "Provider", placeholder: "e.g. taxi, Uber, train" },
@@ -69,6 +71,7 @@ const itemFields: Record<ItemType, Field[]> = {
     { key: "pickupDate", label: "Date", type: "date" },
     { key: "pickupTime", label: "Time", type: "time" },
     { key: "confirmation", label: "Booking reference" },
+    { key: "url", label: "Website or booking link (optional)", type: "url", placeholder: "https://" },
   ],
   place: [
     { key: "location", label: "Neighborhood / address", placeholder: "e.g. Belém" },
@@ -111,6 +114,7 @@ const itemFields: Record<ItemType, Field[]> = {
   note: [
     { key: "date", label: "Date (optional)", type: "date" },
     { key: "notes", label: "Your note", placeholder: "Anything you want to remember" },
+    { key: "url", label: "Website or booking link (optional)", type: "url", placeholder: "https://" },
   ],
 };
 
@@ -638,7 +642,7 @@ function App() {
               <div className="overview-columns">
                 <section className="panel"><div className="panel-heading"><h3>Coming together</h3><span className="panel-caption">{activeTrip.items.length} saved details</span></div>
                   {activeTrip.items.length ? <div className="timeline">{sortItems(activeTrip.items).slice(0, 4).map((item) => (
-                    <div className="timeline-row" key={item.id}><div className="timeline-time"><span>{formatDate(detailDate(item)) || labels[item.type]}</span>{detailTime(item) && <time dateTime={`${detailDate(item)}T${detailTime(item)}`}>{detailTime(item)}</time>}</div><div className="timeline-track"><span className="timeline-dot" /></div><div className="timeline-content"><div className="timeline-title">{item.title}</div><div className="timeline-subtitle">{detailSummary(item) || labels[item.type]}{item.priceMinorUnits != null ? ` · ${money(item.priceMinorUnits, activeTrip.currency)}` : ""}</div></div></div>
+                    <div className="timeline-row" key={item.id}><div className="timeline-time"><span>{formatDate(detailDate(item)) || labels[item.type]}</span>{detailTime(item) && <time dateTime={`${detailDate(item)}T${detailTime(item)}`}>{detailTime(item)}</time>}</div><div className="timeline-track"><span className="timeline-dot" /></div><div className="timeline-content"><div className="timeline-title">{item.title}</div>{safeExternalUrl(item.details?.url) && <a className="item-link" href={safeExternalUrl(item.details?.url) ?? undefined} target="_blank" rel="noopener noreferrer">Open saved link ↗</a>}<div className="timeline-subtitle">{detailSummary(item) || labels[item.type]}{item.priceMinorUnits != null ? ` · ${money(item.priceMinorUnits, activeTrip.currency)}` : ""}</div></div></div>
                   ))}</div> : <div className="timeline-empty">Your plans will come together here. Start with a flight, a place you want to see, or anything you don't want to forget.<br /><button className="text-button" onClick={() => openNewItem()}>＋ Add your first detail</button></div>}
                   <button className="text-button" onClick={() => setView("itinerary")}>View all trip details →</button>
                 </section>
@@ -742,7 +746,7 @@ function App() {
                         const imageUrl = safeExternalUrl(item.details?.imageUrl);
                         return (
                           <tr key={item.id}>
-                            <td><strong className="place-name">{item.title}</strong></td>
+                            <td><strong className="place-name">{item.title}</strong>{safeExternalUrl(item.details?.url) && <a className="item-link" href={safeExternalUrl(item.details?.url) ?? undefined} target="_blank" rel="noopener noreferrer">Open saved link ↗</a>}</td>
                             <td data-label="Area">{item.details?.location || "—"}</td>
                             <td data-label="Visit">{scheduleLabel(item) || "—"}</td>
                             <td data-label="Photo">{imageUrl ? <a href={imageUrl} target="_blank" rel="noopener noreferrer"><img className="place-table-image" src={imageUrl} alt={`${item.title} photo`} loading="lazy" /></a> : <span className="photo-empty">No photo</span>}</td>
