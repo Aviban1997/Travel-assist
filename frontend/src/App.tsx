@@ -1,6 +1,141 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, type TripItemInput } from "./types";
+
+
+type MapPoint = [number, number];
+type JourneyLeg = { id: string; from: string; to: string; flight: boolean; title: string; date: string; url?: string; phone?: string };
+type MapInstance = { on(event: string, callback: () => void): void; remove(): void; addSource(id: string, source: unknown): void; addLayer(layer: unknown): void; fitBounds(bounds: [MapPoint, MapPoint], options: unknown): void; flyTo(options: unknown): void; addControl(control: unknown): void };
+type MapMarker = { setLngLat(point: MapPoint): MapMarker; addTo(map: MapInstance): MapMarker; remove(): void };
+type MapLibrary = { Map: new (options: unknown) => MapInstance; Marker: new (options: unknown) => MapMarker; NavigationControl: new () => unknown };
+let mapLibraryPromise: Promise<MapLibrary> | undefined;
+function loadJourneyMap() {
+  if (!mapLibraryPromise) mapLibraryPromise = new Promise<MapLibrary>((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css";
+    document.head.append(css);
+    const script = document.createElement("script");
+    script.src = "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js";
+    script.onload = () => resolve((window as unknown as { maplibregl: MapLibrary }).maplibregl);
+    script.onerror = () => { mapLibraryPromise = undefined; css.remove(); script.remove(); reject(new Error("Map library unavailable")); };
+    document.head.append(script);
+  });
+  return mapLibraryPromise;
+}
+const geocodeCache = new Map<string, MapPoint>();
+async function journeyPoint(name: string, signal: AbortSignal): Promise<MapPoint> {
+  const key = name.trim().toLowerCase();
+  const cached = geocodeCache.get(key);
+  if (cached) return cached;
+  const response = await fetch("https://photon.komoot.io/api/?limit=1&q=" + encodeURIComponent(name), { signal });
+  if (!response.ok) throw new Error("Location search unavailable");
+  const data = await response.json() as { features?: { geometry: { coordinates: MapPoint } }[] };
+  const point = data.features?.[0]?.geometry.coordinates;
+  if (!point || !point.every(Number.isFinite)) throw new Error("Location not found: " + name);
+  geocodeCache.set(key, point);
+  return point;
+}
+function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; selectedId: string | null; onSelect: (id: string) => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapInstance | null>(null);
+  const libRef = useRef<MapLibrary | null>(null);
+  const locationMarker = useRef<MapMarker | null>(null);
+  const watch = useRef<number | null>(null);
+  const [status, setStatus] = useState("Loading journey map…");
+  const [locationStatus, setLocationStatus] = useState("");
+  const [tracking, setTracking] = useState(false);
+  const [selectedStop, setSelectedStop] = useState<string | null>(null);
+  const [bounds, setBounds] = useState<[MapPoint, MapPoint] | null>(null);
+  const key = JSON.stringify(legs);
+  useEffect(() => {
+    const controller = new AbortController();
+    let map: MapInstance | undefined;
+    let disposed = false;
+    setStatus("Loading journey map…");
+    setBounds(null);
+    setSelectedStop(null);
+    const current = JSON.parse(key) as JourneyLeg[];
+    async function init() {
+      try {
+        const lib = await loadJourneyMap();
+        if (disposed || !host.current) return;
+        libRef.current = lib;
+        map = new lib.Map({ container: host.current, center: [89.4, 27.3], zoom: 5, style: { version: 8, sources: { basemap: { type: "raster", tiles: ["https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" } }, layers: [{ id: "basemap", type: "raster", source: "basemap" }] } });
+        mapRef.current = map;
+        map.addControl(new lib.NavigationControl());
+        await new Promise<void>(resolve => map!.on("load", resolve));
+        if (disposed) return;
+        const stops: { name: string; point: MapPoint; leg: JourneyLeg }[] = [];
+        const features: unknown[] = [];
+        const missing: string[] = [];
+        let approximate = 0;
+        for (const leg of current) {
+          try {
+            const from = await journeyPoint(leg.from, controller.signal);
+            const to = await journeyPoint(leg.to, controller.signal);
+            if (disposed) return;
+            for (const [name, point] of [[leg.from, from], [leg.to, to]] as [string, MapPoint][]) {
+              if (stops[stops.length - 1]?.name.toLowerCase() !== name.toLowerCase()) stops.push({ name, point, leg });
+            }
+            let coordinates = [from, to];
+            let dashed = leg.flight;
+            if (!leg.flight) {
+              try {
+                const res = await fetch("https://routing.openstreetmap.de/routed-car/route/v1/driving/" + from.join(",") + ";" + to.join(",") + "?overview=full&geometries=geojson", { signal: controller.signal });
+                const data = await res.json() as { routes?: { geometry: { coordinates: MapPoint[] } }[] };
+                if (!res.ok || !data.routes?.[0]?.geometry.coordinates.length) throw new Error("No road route");
+                coordinates = data.routes[0].geometry.coordinates;
+              } catch { dashed = true; approximate++; }
+            }
+            features.push({ type: "Feature", properties: { dashed }, geometry: { type: "LineString", coordinates } });
+          } catch { if (!disposed) missing.push(leg.title); }
+        }
+        if (disposed || !map) return;
+        map.addSource("journey", { type: "geojson", data: { type: "FeatureCollection", features } });
+        map.addLayer({ id: "roads", type: "line", source: "journey", filter: ["==", ["get", "dashed"], false], paint: { "line-color": "#ffffff", "line-width": 4 }, layout: { "line-join": "round", "line-cap": "round" } });
+        map.addLayer({ id: "approximate", type: "line", source: "journey", filter: ["==", ["get", "dashed"], true], paint: { "line-color": "#ffffff", "line-width": 3, "line-dasharray": [2, 2] } });
+        stops.forEach((stop, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "journey-marker";
+          button.textContent = String(index + 1);
+          button.title = stop.name;
+          button.setAttribute("aria-label", "Stop " + (index + 1) + ": " + stop.name);
+          button.onclick = () => { setSelectedStop(stop.name); onSelect(stop.leg.id); };
+          new lib.Marker({ element: button }).setLngLat(stop.point).addTo(map!);
+        });
+        if (stops.length) {
+          const points = stops.map(s => s.point);
+          const extent: [MapPoint, MapPoint] = [[Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1]))], [Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1]))]];
+          setBounds(extent);
+          map.fitBounds(extent, { padding: 55, maxZoom: 13, duration: 0 });
+        }
+        setStatus([missing.length ? "Unresolved routes: " + missing.join(", ") : "", approximate ? approximate + " road route(s) unavailable; dashed lines are approximate." : "", !stops.length ? "No mapped stops. Check your route locations." : ""].filter(Boolean).join(" "));
+      } catch { if (!disposed) setStatus("Map unavailable. Use the saved route directions below."); }
+    }
+    void init();
+    return () => { disposed = true; controller.abort(); if (watch.current !== null) navigator.geolocation.clearWatch(watch.current); watch.current = null; locationMarker.current = null; map?.remove(); mapRef.current = null; };
+  }, [key, onSelect]);
+  function toggleLocation() {
+    if (watch.current !== null) { navigator.geolocation.clearWatch(watch.current); watch.current = null; locationMarker.current?.remove(); locationMarker.current = null; setTracking(false); setLocationStatus(""); return; }
+    if (!navigator.geolocation || !mapRef.current || !libRef.current) { setLocationStatus("Location is unavailable."); return; }
+    setTracking(true);
+    setLocationStatus("Waiting for location permission…");
+    watch.current = navigator.geolocation.watchPosition(position => {
+      const point: MapPoint = [position.coords.longitude, position.coords.latitude];
+      if (!mapRef.current || !libRef.current) return;
+      if (!locationMarker.current) {
+        const dot = document.createElement("div"); dot.className = "journey-location"; dot.title = "Your location";
+        locationMarker.current = new libRef.current.Marker({ element: dot }).setLngLat(point).addTo(mapRef.current);
+        mapRef.current.flyTo({ center: point, zoom: 12 });
+      } else locationMarker.current.setLngLat(point);
+      setLocationStatus("Live location enabled");
+    }, () => { if (watch.current !== null) navigator.geolocation.clearWatch(watch.current); watch.current = null; setTracking(false); setLocationStatus("Unable to access your location."); }, { enableHighAccuracy: true });
+  }
+  const selected = legs.find(leg => leg.id === selectedId);
+  return <div className="journey-map"><div ref={host} className="journey-map-canvas" /><div className="journey-controls"><button type="button" className="button button-quiet" disabled={!bounds} onClick={() => bounds && mapRef.current?.fitBounds(bounds, { padding: 55, maxZoom: 13 })}>Fit journey</button><button type="button" className="button button-quiet" onClick={toggleLocation}>{tracking ? "Stop location" : "My location"}</button></div><p className="journey-message" role="status">{status || "Solid: road route · Dashed: flight or approximate route"} {locationStatus}</p>{selected && <div className="journey-detail"><strong>{selectedStop || selected.title}</strong><p>{selected.from} → {selected.to} {selected.date}</p>{selected.url && <a className="item-link" href={selected.url} target="_blank" rel="noopener noreferrer">Open saved link ↗</a>}{selected.phone && <a className="item-link" href={telephoneHref(selected.phone) ?? undefined}>Call contact</a>}</div>}</div>;
+}
 
 type View = "overview" | "itinerary" | "map" | "research";
 type Field = { key: string; label: string; type?: string; placeholder?: string };
@@ -515,9 +650,6 @@ function App() {
     .sort((a, b) => scheduleKey(a).localeCompare(scheduleKey(b))) ?? [];
   const selectedRoute = routeItems.find((item) => item.id === selectedRouteId) ?? routeItems[0] ?? null;
   const selectedRouteDetails = selectedRoute ? itemRoute(selectedRoute) : null;
-  const mapEmbedUrl = selectedRouteDetails
-    ? `https://www.google.com/maps?output=embed&saddr=${encodeURIComponent(selectedRouteDetails.from)}&daddr=${encodeURIComponent(selectedRouteDetails.to)}`
-    : "";
   const mapDirectionsUrl = selectedRouteDetails
     ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(selectedRouteDetails.from)}&destination=${encodeURIComponent(selectedRouteDetails.to)}`
     : "";
@@ -670,14 +802,7 @@ function App() {
                 <section className="map-panel panel" aria-label="Selected route map">
                   {selectedRoute && selectedRouteDetails ? (
                     <>
-                      <iframe
-                        key={selectedRoute.id}
-                        className="map-frame"
-                        src={mapEmbedUrl}
-                        title={`Map from ${selectedRouteDetails.from} to ${selectedRouteDetails.to}`}
-                        loading="lazy"
-                        referrerPolicy="no-referrer-when-downgrade"
-                      />
+                      <JourneyMap legs={routeItems.flatMap(item => { const route = itemRoute(item); return route ? [{ ...route, id: item.id, title: item.title, flight: item.type === "flight", date: detailDate(item), url: safeExternalUrl(item.details?.url) ?? undefined, phone: item.details?.driverPhone }] : []; })} selectedId={selectedRoute.id} onSelect={setSelectedRouteId} />
                       <a className="map-open-link" href={mapDirectionsUrl} target="_blank" rel="noopener noreferrer">Open directions in Google Maps ↗</a>
                     </>
                   ) : (
