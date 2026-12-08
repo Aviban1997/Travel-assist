@@ -5,7 +5,7 @@ import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, typ
 
 type MapPoint = [number, number];
 type JourneyLeg = { id: string; from: string; to: string; flight: boolean; title: string; date: string; url?: string; phone?: string };
-type MapInstance = { on(event: string, callback: () => void): void; remove(): void; addSource(id: string, source: unknown): void; addLayer(layer: unknown): void; fitBounds(bounds: [MapPoint, MapPoint], options: unknown): void; flyTo(options: unknown): void; addControl(control: unknown): void };
+type MapInstance = { on(event: string, callback: (event: { sourceId?: string }) => void): void; remove(): void; addSource(id: string, source: unknown): void; addLayer(layer: unknown): void; fitBounds(bounds: [MapPoint, MapPoint], options: unknown): void; flyTo(options: unknown): void; addControl(control: unknown): void };
 type MapMarker = { setLngLat(point: MapPoint): MapMarker; addTo(map: MapInstance): MapMarker; remove(): void };
 type MapLibrary = { Map: new (options: unknown) => MapInstance; Marker: new (options: unknown) => MapMarker; NavigationControl: new () => unknown };
 let mapLibraryPromise: Promise<MapLibrary> | undefined;
@@ -43,6 +43,7 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
   const locationMarker = useRef<MapMarker | null>(null);
   const watch = useRef<number | null>(null);
   const [status, setStatus] = useState("Loading journey map…");
+  const [basemapStatus, setBasemapStatus] = useState("");
   const [locationStatus, setLocationStatus] = useState("");
   const [tracking, setTracking] = useState(false);
   const [selectedStop, setSelectedStop] = useState<string | null>(null);
@@ -53,15 +54,32 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
     let map: MapInstance | undefined;
     let disposed = false;
     setStatus("Loading journey map…");
+    setBasemapStatus("");
     setBounds(null);
     setSelectedStop(null);
     const current = JSON.parse(key) as JourneyLeg[];
     async function init() {
       try {
-        const lib = await loadJourneyMap();
+        const [lib, config] = await Promise.all([
+          loadJourneyMap(),
+          api.mapConfig(controller.signal).catch(() => null),
+        ]);
         if (disposed || !host.current) return;
         libRef.current = lib;
-        map = new lib.Map({ container: host.current, center: [89.4, 27.3], zoom: 5, style: { version: 8, sources: { basemap: { type: "raster", tiles: ["https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" } }, layers: [{ id: "basemap", type: "raster", source: "basemap" }] } });
+        const tileUrl = config?.cartoTileUrl;
+        if (!config) setBasemapStatus("The basemap settings couldn't be loaded.");
+        else if (!tileUrl) setBasemapStatus("The basemap is not configured for this deployment.");
+        map = new lib.Map({
+          container: host.current, center: [89.4, 27.3], zoom: 5,
+          style: {
+            version: 8,
+            sources: tileUrl ? { basemap: { type: "raster", tiles: [tileUrl], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" } } : {},
+            layers: tileUrl ? [{ id: "basemap", type: "raster", source: "basemap" }] : [],
+          },
+        });
+        map.on("error", event => {
+          if (!disposed && event.sourceId === "basemap") setBasemapStatus("Some basemap tiles couldn't be loaded.");
+        });
         mapRef.current = map;
         map.addControl(new lib.NavigationControl());
         await new Promise<void>(resolve => map!.on("load", resolve));
@@ -134,7 +152,7 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
     }, () => { if (watch.current !== null) navigator.geolocation.clearWatch(watch.current); watch.current = null; setTracking(false); setLocationStatus("Unable to access your location."); }, { enableHighAccuracy: true });
   }
   const selected = legs.find(leg => leg.id === selectedId);
-  return <div className="journey-map"><div ref={host} className="journey-map-canvas" /><div className="journey-controls"><button type="button" className="button button-quiet" disabled={!bounds} onClick={() => bounds && mapRef.current?.fitBounds(bounds, { padding: 55, maxZoom: 13 })}>Fit journey</button><button type="button" className="button button-quiet" onClick={toggleLocation}>{tracking ? "Stop location" : "My location"}</button></div><p className="journey-message" role="status">{status || "Solid: road route · Dashed: flight or approximate route"} {locationStatus}</p>{selected && <div className="journey-detail"><strong>{selectedStop || selected.title}</strong><p>{selected.from} → {selected.to} {selected.date}</p>{selected.url && <a className="item-link" href={selected.url} target="_blank" rel="noopener noreferrer">Open saved link ↗</a>}{selected.phone && <a className="item-link" href={telephoneHref(selected.phone) ?? undefined}>Call contact</a>}</div>}</div>;
+  return <div className="journey-map"><div ref={host} className="journey-map-canvas" /><div className="journey-controls"><button type="button" className="button button-quiet" disabled={!bounds} onClick={() => bounds && mapRef.current?.fitBounds(bounds, { padding: 55, maxZoom: 13 })}>Fit journey</button><button type="button" className="button button-quiet" onClick={toggleLocation}>{tracking ? "Stop location" : "My location"}</button></div><p className="journey-message" role="status">{status || "Solid: road route · Dashed: flight or approximate route"} {basemapStatus} {locationStatus}</p>{selected && <div className="journey-detail"><strong>{selectedStop || selected.title}</strong><p>{selected.from} → {selected.to} {selected.date}</p>{selected.url && <a className="item-link" href={selected.url} target="_blank" rel="noopener noreferrer">Open saved link ↗</a>}{selected.phone && <a className="item-link" href={telephoneHref(selected.phone) ?? undefined}>Call contact</a>}</div>}</div>;
 }
 
 type View = "overview" | "itinerary" | "map" | "research";

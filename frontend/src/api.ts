@@ -18,6 +18,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  mapConfig: (signal: AbortSignal) => request<{ cartoTileUrl: string | null }>("/map-config", { signal, cache: "no-store" }),
   trips: () => request<Trip[]>("/trips"),
   createTrip: (input: TripInput) =>
     request<Trip>("/trips", { method: "POST", body: JSON.stringify(input) }),

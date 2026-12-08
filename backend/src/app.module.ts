@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { Module } from "@nestjs/common";
+import { Controller, Get, Header, Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { Trip } from "./trips/trip.entity";
 import { TripItem } from "./trips/trip-item.entity";
@@ -18,7 +18,23 @@ if (!databaseUrl) {
   mkdirSync(dirname(databasePath), { recursive: true });
 }
 
+@Controller("map-config")
+class MapConfigController {
+  @Get()
+  @Header("Cache-Control", "no-store")
+  getMapConfig() {
+    // This CARTO basemap key is intended for browser use and should be domain-restricted.
+    const key = process.env.VITE_CARTO_API_KEY?.trim();
+    return {
+      cartoTileUrl: key
+        ? "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png?key=" + encodeURIComponent(key)
+        : null,
+    };
+  }
+}
+
 @Module({
+  controllers: [MapConfigController],
   imports: [
     TypeOrmModule.forRoot({
       ...(databaseUrl
