@@ -1,4 +1,4 @@
-import type { Trip, TripInput, TripItem, TripItemInput } from "./types";
+import type { DraftStop, Trip, TripInput, TripItem, TripItemInput } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -19,6 +19,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   mapConfig: (signal: AbortSignal) => request<{ cartoTileUrl: string | null }>("/map-config", { signal, cache: "no-store" }),
+  draftItinerary: (tripId: string, preferences: string) =>
+    request<{ items: DraftStop[] }>(`/trips/${encodeURIComponent(tripId)}/itinerary/draft`, { method: "POST", body: JSON.stringify({ preferences }) }),
+  saveItinerary: (tripId: string, items: DraftStop[]) =>
+    request<{ added: number; skipped: number }>(`/trips/${encodeURIComponent(tripId)}/itinerary/save`, { method: "POST", body: JSON.stringify({ items }) }),
   trips: () => request<Trip[]>("/trips"),
   createTrip: (input: TripInput) =>
     request<Trip>("/trips", { method: "POST", body: JSON.stringify(input) }),

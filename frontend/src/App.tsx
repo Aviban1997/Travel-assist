@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { api } from "./api";
+import { ItineraryPlanner } from "./ItineraryPlanner";
 import type { ExportMap } from "./tripExport";
 import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, type TripItemInput } from "./types";
 
@@ -963,6 +964,11 @@ function App() {
                 <div><span className="eyebrow">{view === "research" ? "COLLECT YOUR CURIOSITY" : "THE WHOLE TRIP, IN ONE PLACE"}</span><h1>{view === "research" ? "Research & links" : "Your itinerary"}</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
                 <div className="trip-dates"><span className="date-icon">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
               </div>
+              {view === "itinerary" && <ItineraryPlanner key={activeTrip.id} trip={activeTrip} onSaved={(added, skipped) => {
+                void refreshTrips();
+                setToast(added ? `Added ${added} itinerary item${added === 1 ? "" : "s"}.${skipped ? ` Skipped ${skipped} already in your trip.` : ""}` : "The selected items are already in your trip.");
+                window.setTimeout(() => setToast(""), 4200);
+              }} />}
               <div className="tabbar" role="tablist" aria-label="Filter itinerary">
                 {tabs.map((tab) => <button key={tab.id} className={`tab-button ${activeTab === tab.id && (view !== "research" || tab.id === "research") ? "is-active" : ""}`} role="tab" aria-selected={activeTab === tab.id} onClick={() => { setActiveTab(tab.id); setView(tab.id === "research" ? "research" : "itinerary"); setQuery(""); }}>
                   {tab.label}<span className="tab-count">{tab.id === "all" ? activeTrip.items.length : count(tab.id)}</span>

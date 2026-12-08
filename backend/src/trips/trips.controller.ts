@@ -42,6 +42,16 @@ export class TripsController {
     return this.trips.remove(tripId);
   }
 
+  @Post(":tripId/itinerary/draft")
+  draftItinerary(@Param("tripId") tripId: string, @Body("preferences") preferences: unknown) {
+    return this.trips.draftItinerary(tripId, preferences);
+  }
+
+  @Post(":tripId/itinerary/save")
+  saveItinerary(@Param("tripId") tripId: string, @Body("items") items: unknown) {
+    return this.trips.saveItinerary(tripId, items);
+  }
+
   @Post(":tripId/items")
   createItem(
     @Param("tripId") tripId: string,

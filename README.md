@@ -75,3 +75,9 @@ Trip records and details are stored by the API in SQLite. Visa items can track t
 - `GET/PATCH/DELETE /api/trips/:tripId`
 - `POST /api/trips/:tripId/items`
 - `PATCH/DELETE /api/trips/:tripId/items/:itemId`
+
+## Gemini itinerary drafts (Preview)
+
+Add a Gemini Developer API key as a **server-side** `GEMINI_API_KEY` in Vercel, scoped to **Preview** for `feat/trip-map`. Redeploy after setting it. Do not prefix the key with `VITE_` or put it in source control. The optional server-side `GEMINI_MODEL` defaults to `gemini-3.1-flash-lite`. Use the AI planner only on a protected preview; generation is disabled on Vercel Production. The per-instance limiter is a guardrail, not a project-wide spend cap.
+
+Open **Itinerary → Plan with AI**, generate a draft for a dated trip of 1–14 days, select the suggestions to keep, then add them. Only destination, dates and typed preferences go to Gemini. Existing bookings, contacts and payment details are not sent, and generating a draft does not change the trip.

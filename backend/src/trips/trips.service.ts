@@ -6,6 +6,7 @@ import { CreateTripDto } from "./dto/create-trip.dto";
 import { CreateTripItemDto } from "./dto/create-trip-item.dto";
 import { UpdateTripDto } from "./dto/update-trip.dto";
 import { UpdateTripItemDto } from "./dto/update-trip-item.dto";
+import { generateItinerary, normalizeStops } from "./itinerary-ai";
 import { Trip } from "./trip.entity";
 import { TripItem } from "./trip-item.entity";
 
@@ -54,6 +55,41 @@ export class TripsService {
     const trip = await this.findOne(id);
     await this.trips.remove(trip);
     return { deleted: true };
+  }
+
+  async draftItinerary(tripId: string, preferences: unknown) {
+    const trip = await this.trips.findOneBy({ id: tripId });
+    if (!trip) throw new NotFoundException("Trip not found");
+    // Never send existing bookings, contacts, or payment details to Gemini.
+    return generateItinerary(trip.destination, trip.startDate, trip.endDate, preferences);
+  }
+
+  async saveItinerary(tripId: string, value: unknown) {
+    return this.items.manager.transaction(async manager => {
+      const trip = await manager.findOne(Trip, { where: { id: tripId }, relations: { items: true } });
+      if (!trip) throw new NotFoundException("Trip not found");
+      const stops = normalizeStops(value, trip.startDate, trip.endDate);
+      if (!Array.isArray(value) || !stops.length || stops.length !== value.length) {
+        throw new BadRequestException("Some selected suggestions are invalid or outside the trip dates. Generate a new draft.");
+      }
+      const items: TripItem[] = [];
+      for (const stop of stops) {
+        const dateKey = stop.type === "transport" ? "pickupDate" : "date";
+        const duplicate = [...trip.items, ...items].some(item =>
+          item.type === stop.type && item.title.trim().toLowerCase() === stop.title.toLowerCase() &&
+          item.details?.[dateKey] === stop.date,
+        );
+        if (duplicate) continue;
+        const details: Record<string, string> = stop.type === "transport"
+          ? { pickup: stop.from, dropoff: stop.to, pickupDate: stop.date, pickupTime: stop.time, notes: stop.notes }
+          : { location: stop.location, date: stop.date, time: stop.time, notes: stop.notes };
+        items.push(manager.create(TripItem, {
+          id: randomUUID(), tripId, type: stop.type, title: stop.title, priceMinorUnits: null, details,
+        }));
+      }
+      if (items.length) await manager.save(TripItem, items);
+      return { added: items.length, skipped: stops.length - items.length };
+    });
   }
 
   async createItem(tripId: string, dto: CreateTripItemDto) {

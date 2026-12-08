@@ -47,3 +47,14 @@ export interface TripItemInput {
   priceMinorUnits: number | null;
   details: Record<string, string>;
 }
+
+export interface DraftStop {
+  type: "place" | "transport";
+  date: string;
+  time: string;
+  title: string;
+  location: string;
+  from: string;
+  to: string;
+  notes: string;
+}

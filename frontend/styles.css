@@ -472,3 +472,16 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media (max-width: 650px) {
   .map-heading-actions { grid-column: 1 / -1; margin-top: 10px; }
 }
+
+.ai-planner { padding: 16px; margin-bottom: 18px; }
+.ai-planner-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ai-planner h2, .ai-planner h3, .ai-planner h4 { margin: 0; }
+.ai-planner p { color: var(--muted); font-size: .84rem; margin: 6px 0 8px; }
+.ai-planner-form, .ai-planner-draft { margin-top: 14px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.ai-planner-form textarea { margin-top: 6px; resize: vertical; }
+.ai-planner-form .button, .ai-planner-footer .button { margin-top: 6px; }
+.ai-planner .ai-planner-error { color: #972b2c; font-weight: 600; }
+.ai-planner-stop h4 { margin-top: 13px; }
+.ai-planner-stop label { padding: 8px 0; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.ai-planner-stop label > span > span, .ai-planner-stop small { display: block; margin-top: 4px; font-size: .82rem; color: var(--muted); }
+.ai-planner-footer { display: flex; gap: 8px; flex-wrap: wrap; }
