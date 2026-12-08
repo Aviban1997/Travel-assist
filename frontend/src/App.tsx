@@ -82,7 +82,7 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
         });
         mapRef.current = map;
         map.addControl(new lib.NavigationControl());
-        await new Promise<void>(resolve => map!.on("load", resolve));
+        await new Promise<void>(resolve => map!.on("load", () => resolve()));
         if (disposed) return;
         const stops: { name: string; point: MapPoint; leg: JourneyLeg }[] = [];
         const features: unknown[] = [];
