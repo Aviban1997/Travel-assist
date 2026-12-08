@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import { api } from "./api";
+import type { ExportMap } from "./tripExport";
 import { itemTypes, type ItemType, type Trip, type TripInput, type TripItem, type TripItemInput } from "./types";
 
 
 type MapPoint = [number, number];
 type JourneyLeg = { id: string; from: string; to: string; flight: boolean; title: string; date: string; url?: string; phone?: string };
-type MapInstance = { on(event: string, callback: (event: { sourceId?: string }) => void): void; remove(): void; addSource(id: string, source: unknown): void; addLayer(layer: unknown): void; fitBounds(bounds: [MapPoint, MapPoint], options: unknown): void; flyTo(options: unknown): void; addControl(control: unknown): void };
+type MapInstance = { on(event: string, callback: (event: { sourceId?: string }) => void): void; remove(): void; addSource(id: string, source: unknown): void; addLayer(layer: unknown): void; fitBounds(bounds: [MapPoint, MapPoint], options: unknown): void; flyTo(options: unknown): void; addControl(control: unknown): void; getCanvas(): HTMLCanvasElement; isSourceLoaded(id: string): boolean; project(point: MapPoint): { x: number; y: number } };
 type MapMarker = { setLngLat(point: MapPoint): MapMarker; addTo(map: MapInstance): MapMarker; remove(): void };
 type MapLibrary = { Map: new (options: unknown) => MapInstance; Marker: new (options: unknown) => MapMarker; NavigationControl: new () => unknown };
 let mapLibraryPromise: Promise<MapLibrary> | undefined;
@@ -36,7 +37,7 @@ async function journeyPoint(name: string, signal: AbortSignal): Promise<MapPoint
   geocodeCache.set(key, point);
   return point;
 }
-function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; selectedId: string | null; onSelect: (id: string) => void }) {
+function JourneyMap({ legs, selectedId, onSelect, captureRef }: { legs: JourneyLeg[]; selectedId: string | null; onSelect: (id: string) => void; captureRef: MutableRefObject<(() => ExportMap) | null> }) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapInstance | null>(null);
   const libRef = useRef<MapLibrary | null>(null);
@@ -53,6 +54,7 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
     const controller = new AbortController();
     let map: MapInstance | undefined;
     let disposed = false;
+    let basemapFailed = false;
     setStatus("Loading journey map…");
     setBasemapStatus("");
     setBounds(null);
@@ -70,7 +72,7 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
         if (!config) setBasemapStatus("The basemap settings couldn't be loaded.");
         else if (!tileUrl) setBasemapStatus("The basemap is not configured for this deployment.");
         map = new lib.Map({
-          container: host.current, center: [89.4, 27.3], zoom: 5,
+          container: host.current, center: [89.4, 27.3], zoom: 5, preserveDrawingBuffer: true,
           style: {
             version: 8,
             sources: tileUrl ? { basemap: { type: "raster", tiles: [tileUrl], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" } } : {},
@@ -78,14 +80,17 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
           },
         });
         map.on("error", event => {
-          if (!disposed && event.sourceId === "basemap") setBasemapStatus("Some basemap tiles couldn't be loaded.");
+          if (!disposed && event.sourceId === "basemap") {
+            basemapFailed = true;
+            setBasemapStatus("Some basemap tiles couldn't be loaded.");
+          }
         });
         mapRef.current = map;
         map.addControl(new lib.NavigationControl());
         await new Promise<void>(resolve => map!.on("load", () => resolve()));
         if (disposed) return;
         const stops: { name: string; point: MapPoint; leg: JourneyLeg }[] = [];
-        const features: unknown[] = [];
+        const features: { type: "Feature"; properties: { dashed: boolean }; geometry: { type: "LineString"; coordinates: MapPoint[] } }[] = [];
         const missing: string[] = [];
         let approximate = 0;
         for (const leg of current) {
@@ -129,12 +134,57 @@ function JourneyMap({ legs, selectedId, onSelect }: { legs: JourneyLeg[]; select
           setBounds(extent);
           map.fitBounds(extent, { padding: 55, maxZoom: 13, duration: 0 });
         }
+        const renderedMap = map;
+        captureRef.current = () => {
+          const result: ExportMap = {
+            paths: features.map(feature => ({ coordinates: feature.geometry.coordinates, dashed: feature.properties.dashed })),
+            stops: stops.map(({ name, point }) => ({ name, point })),
+          };
+          if (!tileUrl || basemapFailed || !stops.length || disposed) return result;
+          try {
+            if (!renderedMap.isSourceLoaded("basemap")) return result;
+            const source = renderedMap.getCanvas();
+            const cssWidth = source.clientWidth, cssHeight = source.clientHeight;
+            if (!cssWidth || !cssHeight) return result;
+            const markers = stops.map(stop => renderedMap.project(stop.point));
+            // A zoomed-in view should not silently crop stops from the exported map.
+            if (markers.some(p => p.x < 12 || p.x > cssWidth - 12 || p.y < 12 || p.y > cssHeight - 12)) return result;
+            const scale = Math.min(2, 1400 / Math.max(cssWidth, cssHeight));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(cssWidth * scale));
+            canvas.height = Math.max(1, Math.round(cssHeight * scale));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return result;
+            ctx.scale(canvas.width / cssWidth, canvas.height / cssHeight);
+            ctx.fillStyle = "#182529";
+            ctx.fillRect(0, 0, cssWidth, cssHeight);
+            ctx.drawImage(source, 0, 0, cssWidth, cssHeight);
+            // MapLibre markers are DOM elements, so draw the numbered stops ourselves.
+            // Do not copy the live-location marker into a shareable document.
+            markers.forEach(({ x, y }, index) => {
+              ctx.beginPath();
+              ctx.arc(x, y, 10, 0, Math.PI * 2);
+              ctx.fillStyle = "#182529";
+              ctx.fill();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              ctx.font = "bold 10px sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillStyle = "#ffffff";
+              ctx.fillText(String(index + 1), x, y);
+            });
+            result.image = { jpeg: canvas.toDataURL("image/jpeg", 0.86), width: canvas.width, height: canvas.height };
+          } catch { /* Canvas export is optional; the PDF still includes the route diagram. */ }
+          return result;
+        };
         setStatus([missing.length ? "Unresolved routes: " + missing.join(", ") : "", approximate ? approximate + " road route(s) unavailable; dashed lines are approximate." : "", !stops.length ? "No mapped stops. Check your route locations." : ""].filter(Boolean).join(" "));
       } catch { if (!disposed) setStatus("Map unavailable. Use the saved route directions below."); }
     }
     void init();
-    return () => { disposed = true; controller.abort(); if (watch.current !== null) navigator.geolocation.clearWatch(watch.current); watch.current = null; locationMarker.current = null; map?.remove(); mapRef.current = null; };
-  }, [key, onSelect]);
+    return () => { disposed = true; controller.abort(); captureRef.current = null; if (watch.current !== null) navigator.geolocation.clearWatch(watch.current); watch.current = null; locationMarker.current = null; map?.remove(); mapRef.current = null; };
+  }, [key, onSelect, captureRef]);
   function toggleLocation() {
     if (watch.current !== null) { navigator.geolocation.clearWatch(watch.current); watch.current = null; locationMarker.current?.remove(); locationMarker.current = null; setTracking(false); setLocationStatus(""); return; }
     if (!navigator.geolocation || !mapRef.current || !libRef.current) { setLocationStatus("Location is unavailable."); return; }
@@ -408,6 +458,8 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const captureMapRef = useRef<(() => ExportMap) | null>(null);
   const [tripModal, setTripModal] = useState(false);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
   const [itemModal, setItemModal] = useState(false);
@@ -671,6 +723,39 @@ function App() {
   const mapDirectionsUrl = selectedRouteDetails
     ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(selectedRouteDetails.from)}&destination=${encodeURIComponent(selectedRouteDetails.to)}`
     : "";
+  async function exportTrip() {
+    if (!activeTrip || exporting) return;
+    setExporting(true);
+    try {
+      const map = captureMapRef.current?.();
+      const { downloadTripPdf } = await import("./tripExport");
+      downloadTripPdf({
+        name: activeTrip.name,
+        destination: activeTrip.destination,
+        dates: dateRange(activeTrip.startDate, activeTrip.endDate),
+        map,
+        legs: routeItems.flatMap(item => {
+          const route = itemRoute(item);
+          return route ? [{ ...route, flight: item.type === "flight" }] : [];
+        }),
+        rows: sortItems(activeTrip.items).map(item => ({
+          day: formatDate(detailDate(item)) || "Unscheduled",
+          time: detailTime(item),
+          title: item.title,
+          type: labels[item.type],
+          detail: [detailSummary(item), item.priceMinorUnits != null ? money(item.priceMinorUnits, activeTrip.currency) : ""].filter(Boolean).join(" · "),
+          notes: item.type === "place" ? undefined : item.details?.notes,
+          url: safeExternalUrl(item.details?.url) ?? undefined,
+          phone: item.details?.driverPhone || item.details?.phone,
+        })),
+      });
+    } catch {
+      setToast("Couldn't create the itinerary PDF. Please try again.");
+      window.setTimeout(() => setToast(""), 2600);
+    } finally {
+      setExporting(false);
+    }
+  }
   const quickCalls = activeTrip?.items.flatMap((item) => {
     const phone = item.type === "transport" ? item.details?.driverPhone : item.type === "guide" ? item.details?.phone : undefined;
     const href = telephoneHref(phone);
@@ -814,13 +899,18 @@ function App() {
             <>
               <div className="page-heading">
                 <div><span className="eyebrow">YOUR TRIP, ON THE MAP</span><h1>Trip map</h1><p>{activeTrip.name} · {activeTrip.destination}</p></div>
-                <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
+                <div className="map-heading-actions">
+                  <div className="trip-dates"><span className="date-icon" aria-hidden="true">▦</span>{dateRange(activeTrip.startDate, activeTrip.endDate)}</div>
+                  <button type="button" className="button button-primary" onClick={() => void exportTrip()} disabled={exporting}>
+                    {exporting ? "Preparing PDF…" : "Download itinerary & map"}
+                  </button>
+                </div>
               </div>
               <div className="map-layout">
                 <section className="map-panel panel" aria-label="Selected route map">
                   {selectedRoute && selectedRouteDetails ? (
                     <>
-                      <JourneyMap legs={routeItems.flatMap(item => { const route = itemRoute(item); return route ? [{ ...route, id: item.id, title: item.title, flight: item.type === "flight", date: detailDate(item), url: safeExternalUrl(item.details?.url) ?? undefined, phone: item.details?.driverPhone }] : []; })} selectedId={selectedRoute.id} onSelect={setSelectedRouteId} />
+                      <JourneyMap legs={routeItems.flatMap(item => { const route = itemRoute(item); return route ? [{ ...route, id: item.id, title: item.title, flight: item.type === "flight", date: detailDate(item), url: safeExternalUrl(item.details?.url) ?? undefined, phone: item.details?.driverPhone }] : []; })} selectedId={selectedRoute.id} onSelect={setSelectedRouteId} captureRef={captureMapRef} />
                       <a className="map-open-link" href={mapDirectionsUrl} target="_blank" rel="noopener noreferrer">Open directions in Google Maps ↗</a>
                     </>
                   ) : (

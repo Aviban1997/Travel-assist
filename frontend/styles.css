@@ -467,3 +467,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .journey-detail { padding: 12px; }
 .journey-detail .item-link { display: inline-block; margin-right: 16px; }
 @media (max-width: 600px) { .journey-map-canvas { height: 52vh; min-height: 320px; } }
+
+.map-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+@media (max-width: 650px) {
+  .map-heading-actions { grid-column: 1 / -1; margin-top: 10px; }
+}
