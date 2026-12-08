@@ -455,3 +455,15 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .items-table tbody td:first-child { padding: 3px 0 7px; }
   .items-table tbody td:last-child:not(.table-empty) { padding: 2px 0 0; }
 }
+
+
+/* Full journey map */
+.journey-map { position: relative; min-width: 0; }
+.journey-map-canvas { width: 100%; height: clamp(360px, 62vh, 680px); background: #182529; border-radius: 12px; overflow: hidden; }
+.journey-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+.journey-marker { width: 32px; height: 32px; border: 2px solid #fff; border-radius: 50%; background: #101719; color: white; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px #0008; }
+.journey-location { width: 18px; height: 18px; border: 3px solid white; border-radius: 50%; background: #3688ff; box-shadow: 0 0 0 8px #3688ff44; }
+.journey-message { padding: 0 12px; font-size: .85rem; }
+.journey-detail { padding: 12px; }
+.journey-detail .item-link { display: inline-block; margin-right: 16px; }
+@media (max-width: 600px) { .journey-map-canvas { height: 52vh; min-height: 320px; } }
